@@ -2,11 +2,6 @@ $ErrorActionPreference = 'Stop'
 
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 
-$SingBoxVersion = '1.14.10'
-$SingBoxUrl = "https://github.com/SagerNet/sing-box/releases/download/v$SingBoxVersion/sing-box-$SingBoxVersion-android-arm64.tar.gz"
-$SingBoxDest = Join-Path $RepoRoot 'app\src\main\jniLibs\arm64-v8a\libsingbox.so'
-$SingBoxSha256 = 'E20D40B6E17B0E78FE73FBC9DF48B508E5A6BC83CF648925D01205B507180B17'
-
 $HevVersion = '2.21.0'
 $HevUrl = "https://github.com/heiher/hev-socks5-tunnel/releases/download/$HevVersion/hev-socks5-tunnel.aar"
 $HevDest = Join-Path $RepoRoot 'app\libs\hev-socks5-tunnel.aar'
@@ -40,29 +35,8 @@ $TempDir = Join-Path ([System.IO.Path]::GetTempPath()) ("dualhop-deps-" + [Syste
 New-Item -ItemType Directory -Path $TempDir -Force | Out-Null
 
 try {
-    # 1. sing-box (arm64-v8a)
-    if (Test-Sha256 -Path $SingBoxDest -Expected $SingBoxSha256) {
-        Write-Host "[OK] sing-box v$SingBoxVersion already present and verified: $SingBoxDest"
-    } else {
-        Write-Host "[DL] Downloading sing-box v$SingBoxVersion..."
-        $ArchivePath = Join-Path $TempDir 'sing-box.tar.gz'
-        $ExtractDir = Join-Path $TempDir 'sing-box-extract'
-        New-Item -ItemType Directory -Path $ExtractDir -Force | Out-Null
-        Invoke-WebRequest -Uri $SingBoxUrl -OutFile $ArchivePath -UseBasicParsing
-        tar -xzf $ArchivePath -C $ExtractDir
-        if ($LASTEXITCODE -ne 0) {
-            throw "Failed to extract $ArchivePath (tar exit code $LASTEXITCODE)"
-        }
-        $Binary = Get-ChildItem -Path $ExtractDir -Recurse -File -Filter 'sing-box' | Select-Object -First 1
-        if (-not $Binary) {
-            throw "Could not find 'sing-box' binary inside $ArchivePath"
-        }
-        $SingBoxDir = Split-Path -Parent $SingBoxDest
-        New-Item -ItemType Directory -Path $SingBoxDir -Force | Out-Null
-        Copy-Item -LiteralPath $Binary.FullName -Destination $SingBoxDest -Force
-        Assert-Sha256 -Path $SingBoxDest -Expected $SingBoxSha256 -Label "sing-box v$SingBoxVersion"
-        Write-Host "[OK] Verified sing-box v$SingBoxVersion -> $SingBoxDest"
-    }
+    python "$PSScriptRoot/build-singbox.py"
+    if ($LASTEXITCODE -ne 0) { throw "sing-box build failed" }
 
     # 2. hev-socks5-tunnel.aar
     if (Test-Sha256 -Path $HevDest -Expected $HevSha256) {
