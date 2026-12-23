@@ -37,11 +37,18 @@ class SettingsStore(context: Context) {
         return runCatching { json.decodeFromString<ComssNodesResponse>(raw) }.getOrNull()
     }
 
+    fun nodesFresh() = isFresh(prefs.getLong(KEY_FETCH_TIME, 0), System.currentTimeMillis())
+
     fun saveCachedNodes(nodes: ComssNodesResponse) {
-        prefs.edit().putString(KEY_NODES, json.encodeToString(nodes)).apply()
+        prefs.edit().putString(KEY_NODES, json.encodeToString(nodes))
+            .putLong(KEY_FETCH_TIME, System.currentTimeMillis()).apply()
     }
 
-    private companion object {
+    internal companion object {
+        internal fun isFresh(saved: Long, now: Long) =
+            saved > 0 && now - saved in 0L until 60 * 60 * 1000L
+
+        private const val KEY_FETCH_TIME = "nodes_fetched_at"
         const val KEY_SETTINGS = "settings"
         const val KEY_PROFILES = "profiles"
         const val KEY_NODES = "cached_nodes"

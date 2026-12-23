@@ -12,6 +12,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,6 +24,7 @@ import com.comssincy.app.core.ProfilePinger
 import com.comssincy.app.data.ComssRepository
 import com.comssincy.app.data.ProfileParser
 import com.comssincy.app.data.SettingsStore
+import com.comssincy.app.model.EngineMode
 import com.comssincy.app.model.AppSettings
 import com.comssincy.app.model.ComssNodesResponse
 import com.comssincy.app.model.DeviceHwidInfo
@@ -58,13 +60,15 @@ class MainActivity : ComponentActivity() {
         }
 
         val store = SettingsStore(this)
-        val androidId = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID).orEmpty()
-        val deviceHwid = DeviceHwidInfo(
-            hwid = androidId,
-            os = "Android",
-            osVersion = Build.VERSION.RELEASE.orEmpty(),
-            model = Build.MODEL.orEmpty()
-        )
+        // Some subscriptions bind to ANDROID_ID. Read it only on an explicit
+        // copy request or when the user has enabled subscription identification.
+        val deviceHwid by lazy {
+            DeviceHwidInfo(
+                hwid = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID).orEmpty(),
+                osVersion = Build.VERSION.RELEASE.orEmpty(),
+                model = Build.MODEL.orEmpty()
+            )
+        }
 
         // Purge any stale placeholder 0.0.0.0:1 profiles left by restricted subscriptions
         val loadedProfiles = store.loadProfiles()
@@ -85,11 +89,17 @@ class MainActivity : ComponentActivity() {
             store.saveSettings(initialSettings)
         }
 
+        if (initialSettings.aiProxyProfileId != null &&
+            (initialSettings.aiProxyProfileId == initialSettings.selectedProfileId ||
+                cleanProfiles.none { it.id == initialSettings.aiProxyProfileId })) {
+            initialSettings = initialSettings.copy(aiProxyProfileId = null)
+            store.saveSettings(initialSettings)
+        }
+
         setContent {
             ComssIncyTheme {
                 val scope = rememberCoroutineScope()
                 val connectionState by ConnectionController.state.collectAsState()
-                val logs by ConnectionController.logs.collectAsState()
                 val lastConfigJson by ConnectionController.lastConfigJson.collectAsState()
                 val rootAvailable by ConnectionController.rootAvailable.collectAsState()
 
@@ -111,6 +121,10 @@ class MainActivity : ComponentActivity() {
                 ) {
                     if (connectionState.status == TunnelStatus.CONNECTED) {
                         scope.launch {
+                            if (!nextSettings.incyEnabled && !nextSettings.comssAiEnabled) {
+                                ConnectionController.disconnect(this@MainActivity)
+                                return@launch
+                            }
                             ConnectionController.appendLog("[Auto] Переподключение с новыми настройками/профилем...")
                             val activeProfile = nextProfiles.firstOrNull { it.id == nextSettings.selectedProfileId }
                             val aiProxyProfile = nextProfiles.firstOrNull { it.id == nextSettings.aiProxyProfileId }
@@ -128,7 +142,9 @@ class MainActivity : ComponentActivity() {
 
                 fun updateSettings(next: AppSettings, reconnect: Boolean = true) {
                     val shouldReconnect = reconnect && (
-                        next.comssAiEnabled != settings.comssAiEnabled ||
+                        next.customAiDomains != settings.customAiDomains ||
+                            next.verboseLogs != settings.verboseLogs ||
+                            next.comssAiEnabled != settings.comssAiEnabled ||
                             next.incyEnabled != settings.incyEnabled ||
                             next.routeComssViaProxy != settings.routeComssViaProxy ||
                             next.blockQuicForAi != settings.blockQuicForAi ||
@@ -142,6 +158,7 @@ class MainActivity : ComponentActivity() {
                 }
 
                 fun refreshNodes() {
+                    if (nodesLoading) return
                     scope.launch {
                         nodesLoading = true
                         nodesError = null
@@ -160,11 +177,10 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                // Initial checks on launch
-                remember {
-                    scope.launch { ConnectionController.checkRoot() }
-                    refreshNodes()
-                    true
+                LaunchedEffect(Unit) {
+                    if (settings.engineMode != EngineMode.VPN_SERVICE &&
+                        rootAvailable == null) launch { ConnectionController.initializeRoot(this@MainActivity) }
+                    if (nodes == null || !store.nodesFresh()) refreshNodes()
                 }
 
                 ComssIncyApp(
@@ -179,11 +195,10 @@ class MainActivity : ComponentActivity() {
                     pingMap = pingMap,
                     pingingAll = pingingAll,
                     rootAvailable = rootAvailable,
-                    logs = logs,
                     lastConfigJson = lastConfigJson,
                     importStatus = importStatus,
                     importing = importing,
-                    deviceHwid = deviceHwid.hwid,
+                    deviceHwid = { deviceHwid.hwid },
                     onCopyHwid = {
                         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         cm.setPrimaryClip(ClipData.newPlainText("HWID", deviceHwid.hwid))
@@ -191,7 +206,7 @@ class MainActivity : ComponentActivity() {
                     },
                     onToggleConnection = {
                         scope.launch {
-                            if (connectionState.status == TunnelStatus.CONNECTED ||
+                            if (connectionState.activeMode != null ||
                                 connectionState.status == TunnelStatus.CONNECTING
                             ) {
                                 ConnectionController.disconnect(this@MainActivity)
@@ -230,10 +245,11 @@ class MainActivity : ComponentActivity() {
                             scope.launch {
                                 pingingAll = true
                                 pingMap = emptyMap()
-                                ProfilePinger.pingAll(list) { partial ->
-                                    pingMap = partial
+                                try {
+                                    ProfilePinger.pingAll(list) { pingMap = it }
+                                } finally {
+                                    pingingAll = false
                                 }
-                                pingingAll = false
                             }
                         }
                     },
@@ -245,7 +261,7 @@ class MainActivity : ComponentActivity() {
                         scope.launch {
                             importing = true
                             importStatus = null
-                            val hwid = if (settings.sendHwid) deviceHwid else null
+                            val hwid = if (settings.sendHwid && raw.trim().startsWith("https://")) deviceHwid else null
                             ProfileParser.importInput(raw, hwid).onSuccess { added ->
                                 val nextList = profiles + added
                                 profiles = nextList
@@ -261,10 +277,10 @@ class MainActivity : ComponentActivity() {
                                 if (nextSettings != settings) {
                                     settings = nextSettings
                                     store.saveSettings(nextSettings)
+                                    reconnectIfActive(nextSettings = nextSettings, nextProfiles = nextList)
                                 }
                                 importStatus = "Добавлено профилей: ${added.size}"
                                 ConnectionController.appendLog("[INCY] Импортировано профилей: ${added.size}")
-                                reconnectIfActive(nextSettings = nextSettings, nextProfiles = nextList)
                             }.onFailure { err ->
                                 importStatus = "Ошибка: ${err.message}"
                                 ConnectionController.appendLog("[INCY ERROR] ${err.message}")
@@ -277,14 +293,18 @@ class MainActivity : ComponentActivity() {
                         cm.primaryClip?.getItemAt(0)?.coerceToText(this@MainActivity)?.toString().orEmpty()
                     },
                     onSelectProfile = { id ->
-                        updateSettings(settings.copy(selectedProfileId = id, incyEnabled = true))
+                        updateSettings(settings.copy(
+                            selectedProfileId = id,
+                            aiProxyProfileId = settings.aiProxyProfileId?.takeUnless { it == id },
+                            incyEnabled = true
+                        ))
                     },
                     onDeleteProfile = { id ->
                         val nextList = profiles.filterNot { it.id == id }
                         profiles = nextList
                         store.saveProfiles(nextList)
                         val nextSelected = if (settings.selectedProfileId == id) nextList.firstOrNull()?.id else settings.selectedProfileId
-                        val nextAi = if (settings.aiProxyProfileId == id) null else settings.aiProxyProfileId
+                        val nextAi = settings.aiProxyProfileId?.takeUnless { it == id || it == nextSelected }
                         val nextIncy = if (nextList.isEmpty()) false else settings.incyEnabled
                         if (nextSelected != settings.selectedProfileId || nextAi != settings.aiProxyProfileId || nextIncy != settings.incyEnabled) {
                             updateSettings(

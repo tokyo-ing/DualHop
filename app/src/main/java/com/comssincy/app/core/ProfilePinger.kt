@@ -10,7 +10,6 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.net.InetSocketAddress
 import java.net.Socket
-import java.util.concurrent.ConcurrentHashMap
 
 object ProfilePinger {
     suspend fun pingProfileTcp(profile: ProxyProfile, timeoutMs: Int = 2500): Int? =
@@ -29,15 +28,17 @@ object ProfilePinger {
         onUpdate: (Map<String, Int?>) -> Unit
     ) = coroutineScope {
         val semaphore = Semaphore(12)
-        val results = ConcurrentHashMap<String, Int?>()
+        // Children resume on the caller's dispatcher. Serialize snapshots even on a pool.
+        val results = mutableMapOf<String, Int?>()
         profiles.map { profile ->
-            async(Dispatchers.IO) {
-                semaphore.withPermit {
-                    val ms = pingProfileTcp(profile)
+            async {
+                val ms = semaphore.withPermit { pingProfileTcp(profile) }
+                synchronized(results) {
                     results[profile.id] = ms
-                    onUpdate(results.toMap())
+                    if (results.size % 4 == 0) onUpdate(results.toMap())
                 }
             }
         }.awaitAll()
+        onUpdate(results.toMap())
     }
 }

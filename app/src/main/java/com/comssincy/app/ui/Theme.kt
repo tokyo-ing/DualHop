@@ -9,19 +9,19 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-val BgDark = Color(0xFF0B0F17)
-val SurfaceDark = Color(0xFF131A26)
-val SurfaceElevated = Color(0xFF1B2433)
-val BorderSubtle = Color(0xFF273244)
-val AccentCyan = Color(0xFF22D3EE)
-val AccentGreen = Color(0xFF34D399)
-val AccentAmber = Color(0xFFFBBF24)
-val AccentRed = Color(0xFFF87171)
-val TextPrimary = Color(0xFFF1F5F9)
-val TextSecondary = Color(0xFF94A3B8)
+val BgDark = Color(0xFF111413)
+val SurfaceDark = Color(0xFF1B201E)
+val SurfaceElevated = Color(0xFF29322E)
+val BorderSubtle = Color(0xFF7D8B83)
+val Accent = Color(0xFFA9D6BC)
+val AccentGreen = Color(0xFF9BD8BC)
+val AccentAmber = Color(0xFFEAC184)
+val AccentRed = Color(0xFFFFA59A)
+val TextPrimary = Color(0xFFF0F3EF)
+val TextSecondary = Color(0xFFB6C1BA)
 
 private val AppColorScheme = darkColorScheme(
-    primary = AccentCyan,
+    primary = Accent,
     onPrimary = Color(0xFF042F2E),
     secondary = AccentGreen,
     onSecondary = Color(0xFF052E16),

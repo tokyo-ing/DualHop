@@ -1,6 +1,8 @@
 package com.comssincy.app.ui
 
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.comssincy.app.core.ConnectionController
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -19,7 +21,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -29,7 +30,7 @@ import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.List
+import androidx.compose.material.icons.automirrored.rounded.List
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
@@ -39,7 +40,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.IconButton
@@ -90,11 +90,10 @@ fun ComssIncyApp(
     pingMap: Map<String, Int?>,
     pingingAll: Boolean,
     rootAvailable: Boolean?,
-    logs: List<String>,
     lastConfigJson: String,
     importStatus: String?,
     importing: Boolean,
-    deviceHwid: String,
+    deviceHwid: () -> String,
     onCopyHwid: () -> Unit,
     onToggleConnection: () -> Unit,
     onUpdateSettings: (AppSettings) -> Unit,
@@ -109,7 +108,7 @@ fun ComssIncyApp(
     onClearProfiles: () -> Unit,
     onClearLogs: () -> Unit
 ) {
-    var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var showConfigPreview by remember { mutableStateOf(false) }
 
     val activeProfile = profiles.firstOrNull { it.id == settings.selectedProfileId }
@@ -125,9 +124,9 @@ fun ComssIncyApp(
                     icon = { Icon(Icons.Rounded.Home, contentDescription = null) },
                     label = { Text("Главная") },
                     colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = AccentCyan,
-                        selectedTextColor = AccentCyan,
-                        indicatorColor = AccentCyan.copy(alpha = 0.14f),
+                        selectedIconColor = Accent,
+                        selectedTextColor = Accent,
+                        indicatorColor = Accent.copy(alpha = 0.14f),
                         unselectedIconColor = TextSecondary,
                         unselectedTextColor = TextSecondary
                     )
@@ -135,12 +134,12 @@ fun ComssIncyApp(
                 NavigationBarItem(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
-                    icon = { Icon(Icons.Rounded.List, contentDescription = null) },
+                    icon = { Icon(Icons.AutoMirrored.Rounded.List, contentDescription = null) },
                     label = { Text("Профили") },
                     colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = AccentCyan,
-                        selectedTextColor = AccentCyan,
-                        indicatorColor = AccentCyan.copy(alpha = 0.14f),
+                        selectedIconColor = Accent,
+                        selectedTextColor = Accent,
+                        indicatorColor = Accent.copy(alpha = 0.14f),
                         unselectedIconColor = TextSecondary,
                         unselectedTextColor = TextSecondary
                     )
@@ -151,9 +150,9 @@ fun ComssIncyApp(
                     icon = { Icon(Icons.Rounded.Settings, contentDescription = null) },
                     label = { Text("Настройки") },
                     colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = AccentCyan,
-                        selectedTextColor = AccentCyan,
-                        indicatorColor = AccentCyan.copy(alpha = 0.14f),
+                        selectedIconColor = Accent,
+                        selectedTextColor = Accent,
+                        indicatorColor = Accent.copy(alpha = 0.14f),
                         unselectedIconColor = TextSecondary,
                         unselectedTextColor = TextSecondary
                     )
@@ -181,7 +180,10 @@ fun ComssIncyApp(
                     rootAvailable = rootAvailable,
                     onToggleConnection = onToggleConnection,
                     onToggleComss = { onUpdateSettings(settings.copy(comssAiEnabled = it)) },
-                    onToggleIncy = { onUpdateSettings(settings.copy(incyEnabled = it)) },
+                    onToggleIncy = {
+                        if (it && activeProfile == null) selectedTab = 1
+                        else onUpdateSettings(settings.copy(incyEnabled = it))
+                    },
                     onRefreshNodes = onRefreshNodes,
                     onCheckComss = onCheckComss,
                     onOpenProfiles = { selectedTab = 1 }
@@ -209,7 +211,6 @@ fun ComssIncyApp(
                 2 -> SettingsTab(
                     settings = settings,
                     rootAvailable = rootAvailable,
-                    logs = logs,
                     onUpdateSettings = onUpdateSettings,
                     onShowConfig = { showConfigPreview = true },
                     onClearLogs = onClearLogs
@@ -237,14 +238,14 @@ fun ComssIncyApp(
                     Text(
                         text = lastConfigJson.ifBlank { "Нажмите «Подключить», чтобы сгенерировать конфиг." },
                         fontFamily = FontFamily.Monospace,
-                        fontSize = 11.sp,
-                        color = AccentCyan
+                        fontSize = 13.sp,
+                        color = Accent
                     )
                 }
             },
             confirmButton = {
                 TextButton(onClick = { showConfigPreview = false }) {
-                    Text("Закрыть", color = AccentCyan)
+                    Text("Закрыть", color = Accent)
                 }
             }
         )
@@ -271,86 +272,76 @@ private fun HomeTab(
     onOpenProfiles: () -> Unit
 ) {
     val isConnected = connectionState.status == TunnelStatus.CONNECTED
+    val retryStop = connectionState.status == TunnelStatus.ERROR && connectionState.activeMode != null
     val isConnecting = connectionState.status == TunnelStatus.CONNECTING
 
-    val buttonColor by animateColorAsState(
-        targetValue = when (connectionState.status) {
-            TunnelStatus.CONNECTED -> AccentGreen
-            TunnelStatus.CONNECTING -> AccentAmber
-            TunnelStatus.ERROR -> AccentRed
-            TunnelStatus.DISCONNECTED -> AccentCyan
-        },
-        label = "connectBtnColor"
-    )
-
     Column(
-        modifier = Modifier
-            .fillMaxSize()
+        modifier = Modifier.fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(vertical = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .padding(vertical = 20.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column {
-                Text("Comss AI + INCY", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                Text("Гибридный клиент • sing-box 1.14", fontSize = 12.sp, color = TextSecondary)
-            }
-            ModeBadge(rootAvailable = rootAvailable, activeMode = connectionState.activeMode)
-        }
-
-        Spacer(Modifier.height(28.dp))
-
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .size(164.dp)
-                .clip(CircleShape)
-                .background(buttonColor.copy(alpha = 0.12f))
-                .clickable(enabled = !isConnecting, onClick = onToggleConnection)
-        ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(124.dp)
-                    .clip(CircleShape)
-                    .background(buttonColor.copy(alpha = 0.22f))
-            ) {
-                if (isConnecting) {
-                    CircularProgressIndicator(color = buttonColor, strokeWidth = 3.dp)
-                } else {
-                    Icon(
-                        imageVector = Icons.Rounded.PowerSettingsNew,
-                        contentDescription = "Подключить",
-                        tint = buttonColor,
-                        modifier = Modifier.size(56.dp)
-                    )
-                }
-            }
-        }
-
-        Spacer(Modifier.height(14.dp))
+        Text("DualHop", fontSize = 21.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+        Spacer(Modifier.height(32.dp))
         Text(
             text = when (connectionState.status) {
                 TunnelStatus.CONNECTED -> "Подключено"
-                TunnelStatus.CONNECTING -> "Подключение..."
-                TunnelStatus.ERROR -> "Ошибка"
+                TunnelStatus.CONNECTING -> "Подключение…"
+                TunnelStatus.ERROR -> "Ошибка подключения"
                 TunnelStatus.DISCONNECTED -> "Отключено"
             },
-            fontSize = 18.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = buttonColor
+            fontSize = 30.sp,
+            lineHeight = 36.sp,
+            color = if (connectionState.status == TunnelStatus.ERROR) AccentRed else TextPrimary
         )
+        val mode = when (connectionState.activeMode ?: settings.engineMode) {
+            EngineMode.APATCH_TPROXY -> "APatch · TPROXY"
+            EngineMode.VPN_SERVICE -> "Android VPN"
+            EngineMode.AUTO -> when (rootAvailable) {
+                true -> "Авто · APatch"
+                false -> "Авто · Android VPN"
+                null -> "Автоматический выбор"
+            }
+        }
         Text(
-            text = connectionState.message,
-            fontSize = 12.sp,
+            text = when {
+                isConnected -> mode
+                connectionState.message == "Отключено" -> mode
+                else -> connectionState.message
+            },
+            fontSize = 14.sp,
             color = TextSecondary,
-            modifier = Modifier.padding(top = 4.dp)
+            modifier = Modifier.padding(top = 6.dp, bottom = 18.dp)
         )
-
+        Button(
+            onClick = onToggleConnection,
+            enabled = !isConnecting && (retryStop || isConnected || settings.comssAiEnabled || settings.incyEnabled),
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = if (isConnected) SurfaceElevated else Accent,
+                contentColor = if (isConnected) TextPrimary else BgDark
+            ),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            if (isConnecting) {
+                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+            } else {
+                Icon(Icons.Rounded.PowerSettingsNew, contentDescription = null, modifier = Modifier.size(20.dp))
+            }
+            Spacer(Modifier.width(10.dp))
+            Text(
+                when {
+                    isConnecting -> "Подождите…"
+                    retryStop -> "Повторить остановку"
+                    isConnected -> "Отключить"
+                    else -> "Подключить"
+                },
+                modifier = Modifier.padding(vertical = 7.dp),
+                fontSize = 16.sp
+            )
+        }
+        if (!settings.comssAiEnabled && !settings.incyEnabled) {
+            Text("Включите Comss AI или выберите профиль INCY.", color = TextSecondary, fontSize = 14.sp)
+        }
         Spacer(Modifier.height(24.dp))
 
         // Comss AI Card
@@ -371,9 +362,9 @@ private fun HomeTab(
                 }
                 IconButton(onClick = onRefreshNodes, enabled = !nodesLoading) {
                     if (nodesLoading) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = AccentCyan)
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = Accent)
                     } else {
-                        Icon(Icons.Rounded.Refresh, contentDescription = "Обновить узлы", tint = AccentCyan)
+                        Icon(Icons.Rounded.Refresh, contentDescription = "Обновить узлы", tint = Accent)
                     }
                 }
                 Switch(checked = settings.comssAiEnabled, onCheckedChange = onToggleComss)
@@ -382,12 +373,12 @@ private fun HomeTab(
             if (nodes != null && nodes.nodes.isNotEmpty()) {
                 Spacer(Modifier.height(10.dp))
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     nodes.nodes.take(3).forEach { node ->
                         val color = if (node.up) AccentGreen else AccentRed
-                        val place = node.google?.place?.takeIf { it.isNotBlank() } ?: if (node.up) "online" else "down"
+                        val place = node.google?.place?.takeIf { it.isNotBlank() } ?: if (node.up) "доступен" else "нет связи"
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
@@ -396,15 +387,16 @@ private fun HomeTab(
                         ) {
                             Text(
                                 text = "${node.id} • $place",
-                                fontSize = 11.sp,
+                                fontSize = 13.sp,
                                 color = color
                             )
                         }
                     }
                 }
-            } else if (!nodesError.isNullOrBlank()) {
+            }
+            if (!nodesError.isNullOrBlank()) {
                 Spacer(Modifier.height(6.dp))
-                Text("Офлайн fallback: $nodesError", fontSize = 11.sp, color = AccentAmber)
+                Text("Не удалось обновить узлы. $nodesError", fontSize = 13.sp, color = AccentAmber)
             }
 
             Spacer(Modifier.height(10.dp))
@@ -414,11 +406,11 @@ private fun HomeTab(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 if (checking) {
-                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = AccentCyan)
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Accent)
                     Spacer(Modifier.width(8.dp))
                     Text("Проверка пинга, Gemini и ChatGPT...")
                 } else {
-                    Text("Пинг + проверка Gemini и ChatGPT")
+                    Text("Проверить связь с Gemini и ChatGPT")
                 }
             }
             if (diagnostics != null) {
@@ -452,7 +444,7 @@ private fun HomeTab(
                         )
                     }
                     if (!diagnostics.error.isNullOrBlank()) {
-                        Text(diagnostics.error, fontSize = 11.sp, color = AccentAmber)
+                        Text(diagnostics.error, fontSize = 13.sp, color = AccentAmber)
                     }
                 }
             }
@@ -469,7 +461,7 @@ private fun HomeTab(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (settings.incyEnabled) "INCY (Встроенный прокси)" else "Совместно с внешним INCY",
+                        text = "Профиль INCY",
                         fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = TextPrimary
@@ -478,7 +470,7 @@ private fun HomeTab(
                         Text(
                             text = "${activeProfile.name} (${activeProfile.protocol.uppercase()})",
                             fontSize = 12.sp,
-                            color = AccentCyan,
+                            color = Accent,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -493,13 +485,13 @@ private fun HomeTab(
                         } else {
                             Text(
                                 text = "${activeProfile.server}:${activeProfile.port}",
-                                fontSize = 11.sp,
+                                fontSize = 13.sp,
                                 color = TextSecondary
                             )
                         }
                     } else if (!settings.incyEnabled) {
                         Text(
-                            text = "APatch Split: Comss AI работает поверх официального приложения INCY",
+                            text = "Встроенный прокси выключен. Выбрать профиль",
                             fontSize = 12.sp,
                             color = AccentGreen
                         )
@@ -516,11 +508,11 @@ private fun HomeTab(
             Text(
                 text = when {
                     connectionState.activeMode == EngineMode.APATCH_TPROXY && !settings.incyEnabled ->
-                        "APatch Split: перехватываются только DNS (53) и узлы Comss AI. Официальный INCY (tun0) работает без конфликтов."
+                        "Выборочный режим APatch. Можно использовать внешний VPN."
                     connectionState.activeMode == EngineMode.APATCH_TPROXY ->
                         "Трафик идёт через iptables TPROXY. Системный VPN-слот Android свободен."
                     else ->
-                        "Трафик идёт через один общий VpnService (hev-socks5-tunnel)."
+                        "DualHop использует системный VPN Android."
                 },
                 fontSize = 12.sp,
                 color = TextSecondary
@@ -537,7 +529,7 @@ private fun ProfilesTab(
     pingMap: Map<String, Int?>,
     pingingAll: Boolean,
     sendHwid: Boolean,
-    deviceHwid: String,
+    deviceHwid: () -> String,
     importing: Boolean,
     importStatus: String?,
     onToggleSendHwid: (Boolean) -> Unit,
@@ -576,209 +568,220 @@ private fun ProfilesTab(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(vertical = 16.dp)
-    ) {
-        Text("Профили INCY", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-        Text(
-            "Поддержка vless:// (Reality), vmess://, trojan://, ss://, hy2://, URL подписок и Xray/sing-box JSON",
-            fontSize = 12.sp,
-            color = TextSecondary,
-            modifier = Modifier.padding(top = 2.dp, bottom = 12.dp)
-        )
-
-        AppCard {
-            OutlinedTextField(
-                value = inputText,
-                onValueChange = { inputText = it },
-                label = { Text("Ссылка, подписка или JSON") },
-                maxLines = 4,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(Modifier.height(10.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedButton(
-                    onClick = { inputText = onReadClipboard() },
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(Icons.Rounded.ContentPaste, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Вставить")
+    var confirmClear by remember { mutableStateOf(false) }
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text("Удалить все профили?") },
+            text = { Text("Чтобы восстановить профили, потребуется повторный импорт.") },
+            confirmButton = {
+                TextButton(onClick = { confirmClear = false; onClearProfiles() }) {
+                    Text("Удалить все", color = AccentRed)
                 }
-                Button(
-                    onClick = {
-                        onImportInput(inputText)
-                        inputText = ""
-                    },
-                    enabled = !importing && inputText.isNotBlank(),
-                    modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.buttonColors(containerColor = AccentCyan, contentColor = BgDark)
+            },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Отмена") } }
+        )
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        item {
+            Text("Профили", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+            Text("Выберите основной сервер. Для второго узла нажмите «ИИ».",
+                fontSize = 14.sp, color = TextSecondary, modifier = Modifier.padding(vertical = 8.dp))
+        }
+        item {
+            AppCard {
+                OutlinedTextField(
+                    value = inputText,
+                    onValueChange = { inputText = it },
+                    label = { Text("Ссылка, подписка или JSON") },
+                    maxLines = 4,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    if (importing) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = BgDark)
-                    } else {
-                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    OutlinedButton(
+                        onClick = { inputText = onReadClipboard() },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Rounded.ContentPaste, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Импорт")
+                        Text("Вставить")
+                    }
+                    Button(
+                        onClick = {
+                            onImportInput(inputText)
+                            inputText = ""
+                        },
+                        enabled = !importing && inputText.isNotBlank(),
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = BgDark)
+                    ) {
+                        if (importing) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = BgDark)
+                        } else {
+                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Импорт")
+                        }
                     }
                 }
-            }
-            if (!importStatus.isNullOrBlank()) {
-                Spacer(Modifier.height(8.dp))
-                Text(importStatus, fontSize = 12.sp, color = AccentCyan)
-            }
-            Spacer(Modifier.height(10.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f).clickable(onClick = onCopyHwid)) {
-                    Text("Отправлять HWID при импорте подписки", fontSize = 13.sp, color = TextPrimary)
-                    Text(
-                        text = if (deviceHwid.isNotBlank()) "HWID: $deviceHwid (нажми, чтобы скопировать)" else "HWID недоступен",
-                        fontSize = 11.sp,
-                        color = TextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                if (!importStatus.isNullOrBlank()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(importStatus, fontSize = 12.sp, color = Accent)
                 }
-                Switch(checked = sendHwid, onCheckedChange = onToggleSendHwid)
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Отправлять HWID серверу подписки", fontSize = 14.sp, color = TextPrimary)
+                        Text("Только по HTTPS. Сервер получит идентификатор, модель и версию Android.",
+                            fontSize = 13.sp, color = TextSecondary)
+                        TextButton(onClick = onCopyHwid) {
+                            Text(if (sendHwid) "Копировать HWID · ${deviceHwid()}" else "Копировать HWID")
+                        }
+                    }
+                    Switch(checked = sendHwid, onCheckedChange = onToggleSendHwid)
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            if (profiles.isEmpty()) {
+                Box(modifier = Modifier.fillMaxWidth().padding(top = 32.dp), contentAlignment = Alignment.Center) {
+                    Text("Нет сохранённых профилей", color = TextSecondary)
+                }
+            } else {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text("Поиск: LTE, NL, DE...") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FilterChip(
+                        selected = activeFilter == 0,
+                        onClick = { activeFilter = 0 },
+                        label = { Text("Все (${profiles.size})", fontSize = 13.sp) }
+                    )
+                    FilterChip(
+                        selected = activeFilter == 1,
+                        onClick = { activeFilter = 1 },
+                        label = { Text("LTE", fontSize = 13.sp) }
+                    )
+                    FilterChip(
+                        selected = activeFilter == 2,
+                        onClick = { activeFilter = 2 },
+                        label = { Text("ИИ", fontSize = 13.sp) }
+                    )
+                    FilterChip(
+                        selected = sortByPing,
+                        onClick = { sortByPing = !sortByPing },
+                        label = { Text("Быстрые", fontSize = 13.sp) }
+                    )
+                    TextButton(
+                        onClick = { onPingAll(filteredProfiles) },
+                        enabled = !pingingAll
+                    ) {
+                        Text(if (pingingAll) "Пинг..." else "Пинг", fontSize = 13.sp, color = Accent)
+                    }
+                    TextButton(onClick = { confirmClear = true }) {
+                        Text("Очистить", fontSize = 13.sp, color = AccentRed)
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
             }
         }
-
-        Spacer(Modifier.height(12.dp))
-
-        if (profiles.isEmpty()) {
-            Box(modifier = Modifier.fillMaxWidth().padding(top = 32.dp), contentAlignment = Alignment.Center) {
-                Text("Нет сохранённых профилей", color = TextSecondary)
-            }
-        } else {
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                placeholder = { Text("Поиск: LTE, NL, DE...") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(Modifier.height(6.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+        if (profiles.isNotEmpty() && filteredProfiles.isEmpty()) {
+            item { Text("Нет совпадений. Измените запрос или фильтр.", color = TextSecondary) }
+        }
+        items(filteredProfiles, key = { it.id }) { profile ->
+            val selected = profile.id == selectedProfileId
+            val isAiChain = profile.id == aiProxyProfileId
+            val pingMs = pingMap[profile.id]
+            val hasPing = pingMap.containsKey(profile.id)
+            AppCard(
+                borderColor = when {
+                    selected -> Accent
+                    isAiChain -> AccentGreen
+                    else -> BorderSubtle
+                },
+                onClick = { onSelectProfile(profile.id) }
             ) {
-                FilterChip(
-                    selected = activeFilter == 0,
-                    onClick = { activeFilter = 0 },
-                    label = { Text("Все (${profiles.size})", fontSize = 11.sp) }
-                )
-                FilterChip(
-                    selected = activeFilter == 1,
-                    onClick = { activeFilter = 1 },
-                    label = { Text("LTE", fontSize = 11.sp) }
-                )
-                FilterChip(
-                    selected = activeFilter == 2,
-                    onClick = { activeFilter = 2 },
-                    label = { Text("ИИ", fontSize = 11.sp) }
-                )
-                FilterChip(
-                    selected = sortByPing,
-                    onClick = { sortByPing = !sortByPing },
-                    label = { Text("Быстрые", fontSize = 11.sp) }
-                )
-                TextButton(
-                    onClick = { onPingAll(filteredProfiles) },
-                    enabled = !pingingAll
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(if (pingingAll) "Пинг..." else "Пинг", fontSize = 11.sp, color = AccentCyan)
-                }
-                TextButton(onClick = onClearProfiles) {
-                    Text("Очистить", fontSize = 11.sp, color = AccentRed)
-                }
-            }
-            Spacer(Modifier.height(6.dp))
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxSize()
-            ) {
-                items(filteredProfiles, key = { it.id }) { profile ->
-                    val selected = profile.id == selectedProfileId
-                    val isAiChain = profile.id == aiProxyProfileId
-                    val pingMs = pingMap[profile.id]
-                    val hasPing = pingMap.containsKey(profile.id)
-                    AppCard(
-                        borderColor = when {
-                            selected -> AccentCyan
-                            isAiChain -> AccentGreen
-                            else -> BorderSubtle
-                        },
-                        onClick = { onSelectProfile(profile.id) }
-                    ) {
+                    if (selected) {
+                        Icon(
+                            Icons.Rounded.CheckCircle,
+                            contentDescription = null,
+                            tint = Accent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            profile.name,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            if (selected) {
-                                Icon(
-                                    Icons.Rounded.CheckCircle,
-                                    contentDescription = null,
-                                    tint = AccentCyan,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(Modifier.width(8.dp))
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    profile.name,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = TextPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Text(
-                                        "${profile.protocol.uppercase()} • ${profile.server}:${profile.port}",
-                                        fontSize = 11.sp,
-                                        color = TextSecondary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f, fill = false)
-                                    )
-                                    if (hasPing) {
-                                        val pColor = when {
-                                            pingMs == null -> AccentRed
-                                            pingMs < 150 -> AccentGreen
-                                            pingMs < 350 -> AccentAmber
-                                            else -> AccentRed
-                                        }
-                                        Text(
-                                            text = pingMs?.let { "${it}ms" } ?: "—",
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = pColor
-                                        )
-                                    }
-                                }
-                            }
-                            FilterChip(
-                                selected = isAiChain,
-                                onClick = { onSetAiProxyProfile(profile.id) },
-                                label = { Text("ИИ", fontSize = 11.sp) }
+                            Text(
+                                "${profile.protocol.uppercase()} • ${profile.server}:${profile.port}",
+                                fontSize = 13.sp,
+                                color = TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
                             )
-                            IconButton(onClick = { onDeleteProfile(profile.id) }) {
-                                Icon(Icons.Rounded.Delete, contentDescription = "Удалить", tint = TextSecondary)
+                            if (hasPing) {
+                                val pColor = when {
+                                    pingMs == null -> AccentRed
+                                    pingMs < 150 -> AccentGreen
+                                    pingMs < 350 -> AccentAmber
+                                    else -> AccentRed
+                                }
+                                Text(
+                                    text = pingMs?.let { "${it}ms" } ?: "—",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = pColor
+                                )
                             }
                         }
+                    }
+                    FilterChip(
+                        enabled = !selected,
+                        selected = isAiChain,
+                        onClick = { onSetAiProxyProfile(profile.id) },
+                        label = { Text("ИИ", fontSize = 13.sp) }
+                    )
+                    IconButton(onClick = { onDeleteProfile(profile.id) }) {
+                        Icon(Icons.Rounded.Delete, contentDescription = "Удалить ${profile.name}", tint = TextSecondary)
                     }
                 }
             }
@@ -790,7 +793,6 @@ private fun ProfilesTab(
 private fun SettingsTab(
     settings: AppSettings,
     rootAvailable: Boolean?,
-    logs: List<String>,
     onUpdateSettings: (AppSettings) -> Unit,
     onShowConfig: () -> Unit,
     onClearLogs: () -> Unit
@@ -802,17 +804,17 @@ private fun SettingsTab(
             .padding(vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("Настройки и логи", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+        Text("Настройки", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
 
         AppCard {
-            Text("Режим перехвата трафика", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+            Text("Способ подключения", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
             Text(
                 text = when (rootAvailable) {
                     true -> "APatch / Root обнаружен (uid=0)"
                     false -> "Root не выдан — доступен VpnService"
-                    null -> "Проверка root..."
+                    null -> "Доступ root не проверен"
                 },
-                fontSize = 11.sp,
+                fontSize = 13.sp,
                 color = if (rootAvailable == true) AccentGreen else TextSecondary
             )
             Spacer(Modifier.height(6.dp))
@@ -841,7 +843,7 @@ private fun SettingsTab(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Блокировать QUIC (UDP/443) для ИИ", fontSize = 14.sp, color = TextPrimary)
-                    Text("Заставляет браузер и приложения идти через стабильный TCP/TLS", fontSize = 11.sp, color = TextSecondary)
+                    Text("Приложения смогут использовать TCP вместо QUIC", fontSize = 13.sp, color = TextSecondary)
                 }
                 Switch(
                     checked = settings.blockQuicForAi,
@@ -856,7 +858,7 @@ private fun SettingsTab(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Пускать Comss через INCY", fontSize = 14.sp, color = TextPrimary)
-                    Text("Выкл. = ИИ идёт напрямую на SNI-прокси Comss без двойного крюка", fontSize = 11.sp, color = TextSecondary)
+                    Text("Если выключено, подключение к узлам Comss идёт напрямую", fontSize = 13.sp, color = TextSecondary)
                 }
                 Switch(
                     checked = settings.routeComssViaProxy,
@@ -866,75 +868,60 @@ private fun SettingsTab(
         }
 
         AppCard {
-            Text("Доп. домены ИИ (через запятую или строку)", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+            var domainDraft by rememberSaveable(settings.customAiDomains) {
+                mutableStateOf(settings.customAiDomains)
+            }
+            Text("Домены ИИ через запятую или с новой строки", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
             Spacer(Modifier.height(6.dp))
             OutlinedTextField(
-                value = settings.customAiDomains,
-                onValueChange = { onUpdateSettings(settings.copy(customAiDomains = it)) },
+                value = domainDraft,
+                onValueChange = { domainDraft = it },
                 placeholder = { Text("midjourney.com, deepseek.com") },
                 maxLines = 3,
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(10.dp))
+            if (domainDraft != settings.customAiDomains) {
+                Button(onClick = { onUpdateSettings(settings.copy(customAiDomains = domainDraft)) }) {
+                    Text("Применить домены")
+                }
+            }
             OutlinedButton(onClick = onShowConfig, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Rounded.Code, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Показать сгенерированный sing-box JSON")
+                Text("Конфигурация sing-box")
             }
         }
 
         AppCard {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("Журнал (${logs.size})", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
-                TextButton(onClick = onClearLogs) {
-                    Text("Очистить", color = AccentCyan, fontSize = 12.sp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Подробный журнал", color = TextPrimary)
+                    Text("Для диагностики. Изменение перезапустит активное соединение.",
+                        fontSize = 13.sp, color = TextSecondary)
                 }
+                Switch(checked = settings.verboseLogs,
+                    onCheckedChange = { onUpdateSettings(settings.copy(verboseLogs = it)) })
             }
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(180.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(BgDark)
-                    .padding(8.dp)
-                    .verticalScroll(rememberScrollState())
-            ) {
-                Text(
-                    text = if (logs.isEmpty()) "Логов пока нет." else logs.joinToString("\n"),
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp,
-                    color = TextSecondary
-                )
-            }
+            LogView(onClearLogs)
         }
     }
 }
 
 @Composable
-private fun ModeBadge(rootAvailable: Boolean?, activeMode: EngineMode?) {
-    val label = when {
-        activeMode == EngineMode.APATCH_TPROXY -> "TPROXY"
-        activeMode == EngineMode.VPN_SERVICE -> "VPN"
-        rootAvailable == true -> "APATCH OK"
-        rootAvailable == false -> "VPN ONLY"
-        else -> "..."
+private fun LogView(onClearLogs: () -> Unit) {
+    val logs by ConnectionController.logs.collectAsState(initial = emptyList())
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically) {
+        Text("Журнал (${logs.size})", color = TextPrimary)
+        TextButton(onClick = onClearLogs) { Text("Очистить") }
     }
-    val color = when {
-        activeMode == EngineMode.APATCH_TPROXY || rootAvailable == true -> AccentGreen
-        activeMode == EngineMode.VPN_SERVICE -> AccentCyan
-        else -> AccentAmber
-    }
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(20.dp))
-            .background(color.copy(alpha = 0.14f))
-            .padding(horizontal = 10.dp, vertical = 5.dp)
-    ) {
-        Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = color)
+    LazyColumn(Modifier.fillMaxWidth().height(200.dp).background(BgDark).padding(8.dp)) {
+        if (logs.isEmpty()) item { Text("Записей пока нет", color = TextSecondary) }
+        items(logs.asReversed()) { line ->
+            Text(line, fontFamily = FontFamily.Monospace, fontSize = 12.sp,
+                lineHeight = 16.sp, color = TextSecondary)
+        }
     }
 }
 
@@ -953,7 +940,7 @@ private fun AppCard(
         modifier = mod,
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = SurfaceDark),
-        border = BorderStroke(1.dp, borderColor)
+        border = if (borderColor == BorderSubtle) null else BorderStroke(1.dp, borderColor)
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             content()

@@ -50,7 +50,7 @@ object SingBoxConfigGenerator {
 
         val config = buildJsonObject {
             put("log", buildJsonObject {
-                put("level", "info")
+                put("level", if (settings.verboseLogs) "info" else "warn")
                 put("timestamp", true)
             })
 
@@ -170,7 +170,8 @@ object SingBoxConfigGenerator {
             })
 
             put("route", buildJsonObject {
-                put("default_mark", ROUTING_MARK)
+                // VpnService excludes our UID via Builder, and runs without root.
+                if (activeMode == EngineMode.APATCH_TPROXY) put("default_mark", ROUTING_MARK)
                 put("default_domain_resolver", "dns-direct")
                 put("rules", buildJsonArray {
                     add(buildJsonObject { put("action", "sniff") })

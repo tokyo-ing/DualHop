@@ -16,6 +16,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.net.URI
@@ -35,6 +36,20 @@ object ProfileParser {
     private val httpClient = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(10, TimeUnit.SECONDS)
+        // OkHttp can forward custom headers across redirects. Attach device
+        // metadata only to individual network requests for the original origin.
+        .addNetworkInterceptor { chain ->
+            val request = chain.request()
+            val original = chain.call().request()
+            val info = original.tag(DeviceHwidInfo::class.java)
+            val builder = request.newBuilder()
+            val allowed = canSendHwid(original.url, request.url)
+            buildSubscriptionHeaders(info).forEach { (key, value) ->
+                if (allowed || key == "User-Agent") builder.header(key, value)
+                else builder.removeHeader(key)
+            }
+            chain.proceed(builder.build())
+        }
         .build()
 
     fun isPlaceholderProfile(profile: ProxyProfile): Boolean {
@@ -43,6 +58,9 @@ object ProfileParser {
             (profile.server == "127.0.0.1" && profile.port <= 1) ||
             profile.port <= 1
     }
+
+    internal fun canSendHwid(original: HttpUrl, target: HttpUrl): Boolean =
+        original.isHttps && target.isHttps && original.host == target.host && original.port == target.port
 
     internal fun buildSubscriptionHeaders(hwidInfo: DeviceHwidInfo?): Map<String, String> {
         val headers = linkedMapOf("User-Agent" to "ComssIncyAndroid/1.0")
@@ -85,7 +103,7 @@ object ProfileParser {
 
     private fun fetchSubscription(url: String, hwidInfo: DeviceHwidInfo?): String {
         val reqBuilder = Request.Builder().url(url)
-        buildSubscriptionHeaders(hwidInfo).forEach { (k, v) -> reqBuilder.header(k, v) }
+        reqBuilder.tag(DeviceHwidInfo::class.java, hwidInfo)
         httpClient.newCall(reqBuilder.build()).execute().use { resp ->
             if (!resp.isSuccessful) error("HTTP ${resp.code} при загрузке подписки")
             return resp.body?.string()?.trim() ?: error("Пустой ответ подписки")

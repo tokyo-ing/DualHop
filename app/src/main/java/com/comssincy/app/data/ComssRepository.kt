@@ -264,8 +264,15 @@ object ComssRepository {
             }
     }
 
+    internal fun isIpv4(value: String): Boolean {
+        val parts = value.split('.')
+        return parts.size == 4 && parts.all {
+            it.length in 1..3 && it.toIntOrNull() in 0..255 && it.toInt().toString() == it
+        }
+    }
+
     fun resolveDnsIps(nodes: ComssNodesResponse?): List<String> {
-        val list = nodes?.dns?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
+        val list = nodes?.dns?.map { it.trim() }?.filter(::isIpv4)?.distinct().orEmpty()
         return if (list.isNotEmpty()) list else FALLBACK_DNS_IPS
     }
 

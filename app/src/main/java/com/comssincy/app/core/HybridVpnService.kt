@@ -7,7 +7,6 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.net.VpnService
-import android.os.Build
 import android.os.ParcelFileDescriptor
 import com.comssincy.app.MainActivity
 import com.comssincy.app.model.EngineMode
@@ -15,14 +14,30 @@ import com.comssincy.app.model.TunnelStatus
 import hev.htproxy.TProxyService
 import java.io.File
 import kotlin.concurrent.thread
+import kotlinx.coroutines.*
+import java.net.InetSocketAddress
+import java.net.Socket
 
 class HybridVpnService : VpnService() {
     private var tunInterface: ParcelFileDescriptor? = null
     private var singBoxProcess: Process? = null
-    private var logThread: Thread? = null
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var tunnelJob: Job? = null
+
+    private val destroyed = CompletableDeferred<Unit>()
+
+    override fun onCreate() {
+        super.onCreate()
+        currentLifetime = destroyed
+        requestStop = {
+            tunnelJob?.cancel()
+            stopTunnel()
+        }
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            tunnelJob?.cancel()
             stopTunnel()
             stopSelf()
             return START_NOT_STICKY
@@ -35,34 +50,33 @@ class HybridVpnService : VpnService() {
         }
 
         createNotificationChannel()
-        startForeground(NOTIFICATION_ID, buildNotification("Запуск туннеля Comss + INCY..."))
+        startForeground(NOTIFICATION_ID, buildNotification("Подключение VPN…"))
 
-        runCatching {
-            startTunnel(File(configPath))
-            ConnectionController.updateState(
-                status = TunnelStatus.CONNECTED,
-                mode = EngineMode.VPN_SERVICE,
-                message = "Активно (VpnService + hev-socks5-tunnel)"
-            )
-            updateNotification("Активно • VpnService")
-        }.onFailure { err ->
-            val msg = err.message ?: "Неизвестная ошибка VpnService"
-            ConnectionController.appendLog("[VpnService ERROR] $msg")
-            ConnectionController.updateState(
-                status = TunnelStatus.ERROR,
-                mode = null,
-                message = msg
-            )
-            stopTunnel()
-            stopSelf()
+        tunnelJob?.cancel()
+        stopTunnel()
+        tunnelJob = scope.launch {
+            try {
+                check(awaitPreviousExit()) { "Предыдущий процесс VPN ещё работает" }
+                val exit = startTunnel(File(configPath))
+                ConnectionController.updateState(TunnelStatus.CONNECTED, EngineMode.VPN_SERVICE, "Android VPN")
+                updateNotification("VPN подключён")
+                val code = exit.await()
+                error("sing-box завершил работу с кодом $code")
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (err: Exception) {
+                ensureActive()
+                val message = err.message ?: "Ошибка VPN"
+                ConnectionController.appendLog("[VpnService] $message")
+                ConnectionController.updateState(TunnelStatus.ERROR, null, message)
+                stopTunnel()
+                stopSelf(startId)
+            }
         }
-
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
-    private fun startTunnel(configFile: File) {
-        stopTunnel()
-
+    private suspend fun startTunnel(configFile: File): Deferred<Int> {
         val bin = File(applicationInfo.nativeLibraryDir, "libsingbox.so")
         if (!bin.exists()) {
             error("Не найден бинарник sing-box: ${bin.absolutePath}")
@@ -75,22 +89,47 @@ class HybridVpnService : VpnService() {
             .start()
 
         val proc = singBoxProcess!!
-        logThread = thread(isDaemon = true, name = "singbox-vpn-log") {
+        val exit = CompletableDeferred<Int>()
+        previousExit = exit
+        thread(isDaemon = true, name = "singbox-vpn-log") {
             runCatching {
                 proc.inputStream.bufferedReader().forEachLine { line ->
                     ConnectionController.appendLog("[sing-box] $line")
                 }
             }
+            // EOF normally follows process termination. Always reap even if the
+            // service coroutine was cancelled during startup or reconnection.
+            try {
+                exit.complete(proc.waitFor())
+            } catch (e: InterruptedException) {
+                exit.completeExceptionally(e)
+                Thread.currentThread().interrupt()
+            }
         }
+        proc.outputStream.close()
+        proc.errorStream.close()
 
-        // Wait briefly for sing-box mixed port to bind
-        Thread.sleep(450)
-        if (!proc.isAlive) {
-            error("sing-box завершил работу с кодом ${proc.exitValue()}")
+        // Probe only during startup. No periodic health checks once connected.
+        val ready = withTimeoutOrNull(4000) {
+            withContext(Dispatchers.IO) {
+                while (proc.isAlive) {
+                    try {
+                        Socket().use {
+                            it.connect(InetSocketAddress("127.0.0.1", SingBoxConfigGenerator.MIXED_PORT), 150)
+                        }
+                        return@withContext true
+                    } catch (_: java.io.IOException) {
+                        delay(100)
+                    }
+                }
+                false
+            }
         }
+        check(proc.isAlive) { "sing-box завершил работу с кодом ${proc.exitValue()}" }
+        check(ready == true) { "Локальный прокси не отвечает" }
 
         val builder = Builder()
-            .setSession("Comss + INCY")
+            .setSession("DualHop")
             .setMtu(TUN_MTU)
             .addAddress("198.18.0.1", 30)
             .addRoute("0.0.0.0", 0)
@@ -124,6 +163,7 @@ class HybridVpnService : VpnService() {
             error("hev-socks5-tunnel не смог запуститься")
         }
         ConnectionController.appendLog("[VpnService] TUN + hev-socks5-tunnel активны")
+        return exit
     }
 
     private fun stopTunnel() {
@@ -137,34 +177,36 @@ class HybridVpnService : VpnService() {
 
         runCatching { singBoxProcess?.destroyForcibly() }
         singBoxProcess = null
-        logThread = null
     }
 
     override fun onRevoke() {
-        ConnectionController.appendLog("[VpnService] Доступ к VPN отозван системой")
-        stopTunnel()
-        ConnectionController.updateState(TunnelStatus.DISCONNECTED, null, "Отключено")
+        scope.launch {
+            tunnelJob?.cancel()
+            stopTunnel()
+            ConnectionController.appendLog("[VpnService] Доступ к VPN отозван системой")
+        }
         super.onRevoke()
     }
 
     override fun onDestroy() {
+        scope.cancel()
         stopTunnel()
         if (ConnectionController.state.value.activeMode == EngineMode.VPN_SERVICE) {
             ConnectionController.updateState(TunnelStatus.DISCONNECTED, null, "Отключено")
         }
+        if (currentLifetime === destroyed) {
+            requestStop = null
+            currentLifetime = null
+        }
+        destroyed.complete(Unit)
         super.onDestroy()
     }
 
     private fun createNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                "Comss + INCY VPN",
-                NotificationManager.IMPORTANCE_LOW
-            )
-            manager.createNotificationChannel(channel)
-        }
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        manager.createNotificationChannel(
+            NotificationChannel(CHANNEL_ID, "DualHop VPN", NotificationManager.IMPORTANCE_LOW)
+        )
     }
 
     private fun buildNotification(text: String): Notification {
@@ -181,17 +223,10 @@ class HybridVpnService : VpnService() {
             PendingIntent.FLAG_IMMUTABLE
         )
 
-        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Notification.Builder(this, CHANNEL_ID)
-        } else {
-            @Suppress("DEPRECATION")
-            Notification.Builder(this)
-        }
-
-        return builder
-            .setContentTitle("Comss + INCY")
+        return Notification.Builder(this, CHANNEL_ID)
+            .setContentTitle("DualHop")
             .setContentText(text)
-            .setSmallIcon(android.R.drawable.stat_sys_warning)
+            .setSmallIcon(android.R.drawable.ic_lock_lock)
             .setContentIntent(openIntent)
             .addAction(
                 Notification.Action.Builder(
@@ -210,6 +245,25 @@ class HybridVpnService : VpnService() {
     }
 
     companion object {
+        // Accessed on Main only. A service stop request is asynchronous.
+        private var currentLifetime: CompletableDeferred<Unit>? = null
+        private var requestStop: (() -> Unit)? = null
+        private var previousExit: Deferred<Int>? = null
+
+        private suspend fun awaitPreviousExit(): Boolean {
+            val exit = previousExit ?: return true
+            return withTimeoutOrNull(2000) { exit.join() } != null
+        }
+
+        suspend fun stopAndAwait(context: Context): Boolean {
+            val lifetime = currentLifetime
+            // Release the TUN before waiting for Android to unbind the service.
+            requestStop?.invoke()
+            context.stopService(Intent(context, HybridVpnService::class.java))
+            if (lifetime != null && withTimeoutOrNull(4000) { lifetime.await() } == null) return false
+            return awaitPreviousExit()
+        }
+
         const val ACTION_START = "com.comssincy.app.VPN_START"
         const val ACTION_STOP = "com.comssincy.app.VPN_STOP"
         const val EXTRA_CONFIG_PATH = "config_path"

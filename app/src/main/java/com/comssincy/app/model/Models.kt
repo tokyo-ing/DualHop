@@ -86,7 +86,8 @@ data class AppSettings(
     val blockQuicForAi: Boolean = true,
     val routeComssViaProxy: Boolean = false,
     val customAiDomains: String = "",
-    val sendHwid: Boolean = true
+    val sendHwid: Boolean = false,
+    val verboseLogs: Boolean = false
 )
 
 data class AiDomainRules(
