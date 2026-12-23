@@ -70,15 +70,11 @@ class MainActivity : ComponentActivity() {
             )
         }
 
-        // Purge any stale placeholder 0.0.0.0:1 profiles left by restricted subscriptions
-        val loadedProfiles = store.loadProfiles()
-        val cleanProfiles = loadedProfiles.filterNot(ProfileParser::isPlaceholderProfile)
+        val loaded = store.loadProfiles()
+        val cleanProfiles = loaded.profiles
         var initialSettings = store.loadSettings()
-        if (cleanProfiles.size != loadedProfiles.size) {
-            store.saveProfiles(cleanProfiles)
-            ConnectionController.appendLog(
-                "[Migration] Удалены профили-заглушки (0.0.0.0:1): ${loadedProfiles.size - cleanProfiles.size}"
-            )
+        if (loaded.damaged) {
+            Toast.makeText(this, "Не все профили прочитаны. Исходные данные сохранены.", Toast.LENGTH_LONG).show()
         }
         val selectedValid = cleanProfiles.any { it.id == initialSettings.selectedProfileId }
         if (!selectedValid) {
@@ -86,14 +82,14 @@ class MainActivity : ComponentActivity() {
                 selectedProfileId = cleanProfiles.firstOrNull()?.id,
                 incyEnabled = if (cleanProfiles.isEmpty()) false else initialSettings.incyEnabled
             )
-            store.saveSettings(initialSettings)
+            if (!loaded.damaged) store.saveSettings(initialSettings)
         }
 
         if (initialSettings.aiProxyProfileId != null &&
             (initialSettings.aiProxyProfileId == initialSettings.selectedProfileId ||
                 cleanProfiles.none { it.id == initialSettings.aiProxyProfileId })) {
             initialSettings = initialSettings.copy(aiProxyProfileId = null)
-            store.saveSettings(initialSettings)
+            if (!loaded.damaged) store.saveSettings(initialSettings)
         }
 
         setContent {
@@ -113,7 +109,9 @@ class MainActivity : ComponentActivity() {
                 var pingMap by remember { mutableStateOf<Map<String, Int?>>(emptyMap()) }
                 var pingingAll by remember { mutableStateOf(false) }
                 var importing by remember { mutableStateOf(false) }
-                var importStatus by remember { mutableStateOf<String?>(null) }
+                var importStatus by remember {
+                    mutableStateOf(if (loaded.damaged) "Часть данных повреждена. При изменении списка оригинал останется в резервной копии." else null)
+                }
 
                 fun reconnectIfActive(
                     nextSettings: AppSettings = settings,
