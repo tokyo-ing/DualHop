@@ -804,7 +804,12 @@ private fun SettingsTab(
             .padding(vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("Настройки", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+        var about by rememberSaveable { mutableStateOf(false) }
+        if (about) AboutDialog { about = false }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Настройки", modifier = Modifier.weight(1f), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+            TextButton(onClick = { about = true }) { Text("О приложении") }
+        }
 
         AppCard {
             Text("Способ подключения", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
