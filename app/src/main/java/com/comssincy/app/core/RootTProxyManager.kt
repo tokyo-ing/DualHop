@@ -2,7 +2,6 @@ package com.comssincy.app.core
 
 import android.content.Context
 import android.os.FileObserver
-import com.comssincy.app.data.ComssRepository
 import java.io.RandomAccessFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -79,11 +78,7 @@ object RootTProxyManager {
         context: Context,
         configFile: File,
         alreadyStopped: Boolean,
-        splitMode: Boolean,
-        proxyIps: List<String>,
         excludedUids: List<Int>,
-        blockQuicForAi: Boolean,
-        interceptProxyIps: Boolean = true,
         onLog: (String) -> Unit
     ): Result<Unit> = withContext(Dispatchers.IO) {
         var launchAttempted = false
@@ -129,23 +124,14 @@ object RootTProxyManager {
 
             val iptablesScript = buildIptablesStartScript(
                 tproxyPort = SingBoxConfigGenerator.TPROXY_PORT,
-                splitMode = splitMode,
-                proxyIps = proxyIps,
-                excludedUids = allExcludedUids,
-                blockQuicForAi = blockQuicForAi,
-                interceptProxyIps = interceptProxyIps
+                excludedUids = allExcludedUids
             )
             val iptRes = execRoot(iptablesScript)
             if (iptRes.first != 0) {
                 error("Ошибка настройки iptables TPROXY: ${iptRes.second}")
             }
 
-            val modeLabel = when {
-                splitMode && interceptProxyIps -> "APatch Split (DNS + Comss IP напрямую)"
-                splitMode -> "APatch Split (DNS + Comss через INCY)"
-                else -> "APatch Full TPROXY"
-            }
-            onLog("[$modeLabel] sing-box запущен (порт ${SingBoxConfigGenerator.TPROXY_PORT}, mark=$BYPASS_MARK, excluded UID=${allExcludedUids.joinToString(",")})")
+            onLog("[APatch TPROXY] sing-box запущен (порт ${SingBoxConfigGenerator.TPROXY_PORT}, mark=$BYPASS_MARK, исключено UID: ${allExcludedUids.size})")
         }.onFailure { failure ->
             if (failure is CleanupFailed) throw failure
             if (launchAttempted) stop(context, onLog).onFailure { throw CleanupFailed(it) }
@@ -197,13 +183,8 @@ object RootTProxyManager {
 
     internal fun buildIptablesStartScript(
         tproxyPort: Int,
-        splitMode: Boolean,
-        proxyIps: List<String>,
-        excludedUids: List<Int>,
-        blockQuicForAi: Boolean,
-        interceptProxyIps: Boolean = true
+        excludedUids: List<Int>
     ): String = buildString {
-        require(proxyIps.all(ComssRepository::isIpv4)) { "Некорректный адрес Comss" }
         appendLine("set -e")
 
         // Policy routing using high bit so Android netd bits (0..19) stay untouched
@@ -228,18 +209,13 @@ object RootTProxyManager {
             "240.0.0.0/4"
         )
 
-        // Filter OUTPUT chain: force opportunistic DoT (853) back to UDP:53 and drop QUIC to Comss SNI proxy IPs
+        // Filter OUTPUT chain: force opportunistic DoT (853) back to UDP:53 for interception
         appendLine("iptables -t filter -A $CHAIN_FLT -m mark --mark $BYPASS_MARK/$BYPASS_MARK -j RETURN")
         for (uid in excludedUids) {
             appendLine("iptables -t filter -A $CHAIN_FLT -m owner --uid-owner $uid -j RETURN")
         }
         appendLine("iptables -t filter -A $CHAIN_FLT -p tcp --dport 853 -j REJECT --reject-with tcp-reset")
         appendLine("iptables -t filter -A $CHAIN_FLT -p udp --dport 853 -j REJECT")
-        if (blockQuicForAi) {
-            for (ip in proxyIps) {
-                appendLine("iptables -t filter -A $CHAIN_FLT -d $ip -p udp --dport 443 -j DROP")
-            }
-        }
 
         // PREROUTING chain: deliver marked packets to sing-box tproxy-in
         // NOTE: port 53 MUST come before bypassCidrs so Wi-Fi router DNS (e.g. 192.168.1.1:53) is hijacked.
@@ -251,17 +227,8 @@ object RootTProxyManager {
         for (cidr in bypassCidrs) {
             appendLine("iptables -t mangle -A $CHAIN_PRE -d $cidr -j RETURN")
         }
-        if (splitMode) {
-            if (interceptProxyIps) {
-                for (ip in proxyIps) {
-                    appendLine("iptables -t mangle -A $CHAIN_PRE -d $ip -p tcp -j TPROXY --on-port $tproxyPort --tproxy-mark $FWMARK/$FWMARK")
-                    appendLine("iptables -t mangle -A $CHAIN_PRE -d $ip -p udp -j TPROXY --on-port $tproxyPort --tproxy-mark $FWMARK/$FWMARK")
-                }
-            }
-        } else {
-            appendLine("iptables -t mangle -A $CHAIN_PRE -p tcp -j TPROXY --on-port $tproxyPort --tproxy-mark $FWMARK/$FWMARK")
-            appendLine("iptables -t mangle -A $CHAIN_PRE -p udp -j TPROXY --on-port $tproxyPort --tproxy-mark $FWMARK/$FWMARK")
-        }
+        appendLine("iptables -t mangle -A $CHAIN_PRE -p tcp -j TPROXY --on-port $tproxyPort --tproxy-mark $FWMARK/$FWMARK")
+        appendLine("iptables -t mangle -A $CHAIN_PRE -p udp -j TPROXY --on-port $tproxyPort --tproxy-mark $FWMARK/$FWMARK")
 
         // OUTPUT chain: mark selected traffic with high bit only (--set-xmark) so netd bits stay intact
         // NOTE: port 53 MUST come before bypassCidrs so Wi-Fi router DNS (e.g. 192.168.1.1:53) is hijacked.
@@ -274,17 +241,8 @@ object RootTProxyManager {
         for (cidr in bypassCidrs) {
             appendLine("iptables -t mangle -A $CHAIN_OUT -d $cidr -j RETURN")
         }
-        if (splitMode) {
-            if (interceptProxyIps) {
-                for (ip in proxyIps) {
-                    appendLine("iptables -t mangle -A $CHAIN_OUT -d $ip -p tcp -j MARK --set-xmark $FWMARK/$FWMARK")
-                    appendLine("iptables -t mangle -A $CHAIN_OUT -d $ip -p udp -j MARK --set-xmark $FWMARK/$FWMARK")
-                }
-            }
-        } else {
-            appendLine("iptables -t mangle -A $CHAIN_OUT -p tcp -j MARK --set-xmark $FWMARK/$FWMARK")
-            appendLine("iptables -t mangle -A $CHAIN_OUT -p udp -j MARK --set-xmark $FWMARK/$FWMARK")
-        }
+        appendLine("iptables -t mangle -A $CHAIN_OUT -p tcp -j MARK --set-xmark $FWMARK/$FWMARK")
+        appendLine("iptables -t mangle -A $CHAIN_OUT -p udp -j MARK --set-xmark $FWMARK/$FWMARK")
 
         // Attach chains
         appendLine("iptables -t filter -D OUTPUT -j $CHAIN_FLT 2>/dev/null || true")

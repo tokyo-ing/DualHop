@@ -25,6 +25,7 @@ keystore.properties
 # OS metadata
 .DS_Store
 Thumbs.db
+.impeccable/
 
 # Third-party prebuilt native binaries (fetched via scripts/fetch-deps.*)
 app/src/main/jniLibs/**/*.so

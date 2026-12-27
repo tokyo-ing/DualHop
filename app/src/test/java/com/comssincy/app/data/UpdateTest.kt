@@ -11,6 +11,7 @@ class UpdateTest {
 
     @Test fun onlyNewStableMatchingAssets() {
         assertEquals("1.10.0", GitHubUpdates.parse(release, "1.9.9")?.version)
+        assertEquals("1.10.0", GitHubUpdates.parse(release.replace("-debug.apk", "-release.apk"), "1.9.9")?.version)
         assertNull(GitHubUpdates.parse(release, "1.10.0"))
         assertNull(GitHubUpdates.parse(release, "2.0.0"))
         assertThrows(IllegalStateException::class.java) { GitHubUpdates.parse(release.replace("arm64", "x86"), "1.0.0") }

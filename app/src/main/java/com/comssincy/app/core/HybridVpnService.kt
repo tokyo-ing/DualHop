@@ -48,6 +48,7 @@ class HybridVpnService : VpnService() {
             stopSelf()
             return START_NOT_STICKY
         }
+        val excludedPackages = intent.getStringArrayListExtra(EXTRA_EXCLUDED_PACKAGES).orEmpty()
 
         createNotificationChannel()
         startForeground(NOTIFICATION_ID, buildNotification("Подключение VPN…"))
@@ -57,7 +58,7 @@ class HybridVpnService : VpnService() {
         tunnelJob = scope.launch {
             try {
                 check(awaitPreviousExit()) { "Предыдущий процесс VPN ещё работает" }
-                val exit = startTunnel(File(configPath))
+                val exit = startTunnel(File(configPath), excludedPackages)
                 ConnectionController.updateState(TunnelStatus.CONNECTED, EngineMode.VPN_SERVICE, "Android VPN")
                 updateNotification("VPN подключён")
                 val code = exit.await()
@@ -76,7 +77,7 @@ class HybridVpnService : VpnService() {
         return START_NOT_STICKY
     }
 
-    private suspend fun startTunnel(configFile: File): Deferred<Int> {
+    private suspend fun startTunnel(configFile: File, excludedPackages: List<String>): Deferred<Int> {
         val bin = File(applicationInfo.nativeLibraryDir, "libsingbox.so")
         if (!bin.exists()) {
             error("Не найден бинарник sing-box: ${bin.absolutePath}")
@@ -135,6 +136,9 @@ class HybridVpnService : VpnService() {
             .addRoute("0.0.0.0", 0)
             .addDnsServer("8.8.8.8")
             .addDisallowedApplication(packageName)
+        excludedPackages.distinct().filter { it != packageName }.forEach { pkg ->
+            runCatching { builder.addDisallowedApplication(pkg) }
+        }
 
         tunInterface = builder.establish() ?: error("Система не выдала TUN-интерфейс")
 
@@ -267,6 +271,7 @@ class HybridVpnService : VpnService() {
         const val ACTION_START = "com.comssincy.app.VPN_START"
         const val ACTION_STOP = "com.comssincy.app.VPN_STOP"
         const val EXTRA_CONFIG_PATH = "config_path"
+        const val EXTRA_EXCLUDED_PACKAGES = "excluded_packages"
         private const val CHANNEL_ID = "comss_incy_vpn"
         private const val NOTIFICATION_ID = 1001
         private const val TUN_MTU = 8500

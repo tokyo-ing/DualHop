@@ -45,7 +45,8 @@ internal object GitHubUpdates {
         val version = release.tag_name.removePrefix("v")
         val diff = versionParts(version).zip(versionParts(installed)).firstOrNull { it.first != it.second }
         if (diff == null || diff.first < diff.second) return null
-        val asset = release.assets.singleOrNull { it.name == "DualHop-v$version-arm64-debug.apk" }
+        val asset = release.assets.singleOrNull { it.name == "DualHop-v$version-arm64-release.apk" }
+            ?: release.assets.singleOrNull { it.name == "DualHop-v$version-arm64-debug.apk" }
             ?: error("В релизе нет подходящего APK для ARM64")
         require(asset.id > 0 && asset.size in 1..MAX_BYTES &&
             asset.digest?.matches(Regex("sha256:[a-f0-9]{64}")) == true) { "Нет проверенных данных о файле" }

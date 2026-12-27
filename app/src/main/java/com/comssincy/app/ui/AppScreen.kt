@@ -1,107 +1,182 @@
 package com.comssincy.app.ui
 
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.saveable.rememberSaveable
-import com.comssincy.app.core.ConnectionController
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
+import androidx.compose.material.icons.automirrored.rounded.List
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.automirrored.rounded.List
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Route
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.comssincy.app.data.ComssRepository
+import com.comssincy.app.core.ConnectionController
 import com.comssincy.app.model.AppSettings
-import com.comssincy.app.model.ComssNodesResponse
+import com.comssincy.app.model.BridgeMode
 import com.comssincy.app.model.ConnectionState
 import com.comssincy.app.model.DiagnosticsResult
+import com.comssincy.app.model.DomainPreset
 import com.comssincy.app.model.EngineMode
+import com.comssincy.app.model.InstalledAppInfo
 import com.comssincy.app.model.ProxyProfile
+import com.comssincy.app.model.SavedSubscription
+import com.comssincy.app.model.ThemeMode
 import com.comssincy.app.model.TunnelStatus
+import kotlinx.coroutines.delay
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ComssIncyApp(
+    snackbarHostState: SnackbarHostState,
     connectionState: ConnectionState,
     settings: AppSettings,
     profiles: List<ProxyProfile>,
-    nodes: ComssNodesResponse?,
-    nodesLoading: Boolean,
-    nodesError: String?,
+    subscriptions: List<SavedSubscription>,
+    installedApps: List<InstalledAppInfo>?,
+    appsLoading: Boolean,
     diagnostics: DiagnosticsResult?,
     checking: Boolean,
     pingMap: Map<String, Int?>,
     pingingAll: Boolean,
+    pingProgress: Pair<Int, Int>?,
+    pingViaTunnel: Boolean,
+    refreshingSubUrl: String?,
     rootAvailable: Boolean?,
     lastConfigJson: String,
     importStatus: String?,
     importing: Boolean,
     deviceHwid: () -> String,
+    onLoadInstalledApps: () -> Unit,
     onCopyHwid: () -> Unit,
+    onCopyProfileUri: (ProxyProfile) -> Unit,
+    onCopyLogs: (String) -> Unit,
     onToggleConnection: () -> Unit,
     onUpdateSettings: (AppSettings) -> Unit,
-    onRefreshNodes: () -> Unit,
-    onCheckComss: () -> Unit,
+    onRunDiagnostics: () -> Unit,
+    onTogglePingViaTunnel: (Boolean) -> Unit,
     onPingAllProfiles: (List<ProxyProfile>) -> Unit,
-    onSetAiProxyProfile: (String) -> Unit,
-    onImportInput: (String) -> Unit,
+    onCancelPing: () -> Unit,
+    onSetBridgeProfile: (String) -> Unit,
+    onClearBridgeProfile: () -> Unit,
+    onSwapHops: () -> Unit,
+    onImportInput: (String, (Boolean) -> Unit) -> Unit,
+    onRefreshSubscription: (String) -> Unit,
+    onDeleteSubscription: (String) -> Unit,
     onReadClipboard: () -> String,
     onSelectProfile: (String) -> Unit,
     onDeleteProfile: (String) -> Unit,
@@ -110,442 +185,852 @@ fun ComssIncyApp(
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var showConfigPreview by remember { mutableStateOf(false) }
+    var showHelp by remember { mutableStateOf(false) }
 
-    val activeProfile = profiles.firstOrNull { it.id == settings.selectedProfileId }
-    val aiProxyProfile = profiles.firstOrNull { it.id == settings.aiProxyProfileId }
+    BackHandler(enabled = selectedTab != 0) { selectedTab = 0 }
 
-    Scaffold(
-        containerColor = BgDark,
-        bottomBar = {
-            NavigationBar(containerColor = SurfaceDark, tonalElevation = 0.dp) {
-                NavigationBarItem(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    icon = { Icon(Icons.Rounded.Home, contentDescription = null) },
-                    label = { Text("Главная") },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = Accent,
-                        selectedTextColor = Accent,
-                        indicatorColor = Accent.copy(alpha = 0.14f),
-                        unselectedIconColor = TextSecondary,
-                        unselectedTextColor = TextSecondary
-                    )
-                )
-                NavigationBarItem(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    icon = { Icon(Icons.AutoMirrored.Rounded.List, contentDescription = null) },
-                    label = { Text("Профили") },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = Accent,
-                        selectedTextColor = Accent,
-                        indicatorColor = Accent.copy(alpha = 0.14f),
-                        unselectedIconColor = TextSecondary,
-                        unselectedTextColor = TextSecondary
-                    )
-                )
-                NavigationBarItem(
-                    selected = selectedTab == 2,
-                    onClick = { selectedTab = 2 },
-                    icon = { Icon(Icons.Rounded.Settings, contentDescription = null) },
-                    label = { Text("Настройки") },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = Accent,
-                        selectedTextColor = Accent,
-                        indicatorColor = Accent.copy(alpha = 0.14f),
-                        unselectedIconColor = TextSecondary,
-                        unselectedTextColor = TextSecondary
-                    )
-                )
-            }
+    val activeProfile = remember(profiles, settings.selectedProfileId) {
+        profiles.firstOrNull { it.id == settings.selectedProfileId }
+    }
+    val bridgeProfile = remember(profiles, settings.aiProxyProfileId, settings.selectedProfileId) {
+        profiles.firstOrNull { it.id == settings.aiProxyProfileId && it.id != settings.selectedProfileId }
+    }
+    val ruAppsCount = remember(installedApps) { installedApps?.count { it.isRussian } }
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+        val useRail = maxWidth >= 600.dp
+
+        val navigate: (Int) -> Unit = { tab ->
+            if (tab == 2) onLoadInstalledApps()
+            selectedTab = tab
         }
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .padding(horizontal = 16.dp)
-        ) {
+
+        val tabTitles = listOf("DualHop", "Профили", "Настройки")
+
+        val content: @Composable (Modifier) -> Unit = { mod ->
             when (selectedTab) {
                 0 -> HomeTab(
+                    modifier = mod,
+                    wide = useRail,
                     connectionState = connectionState,
                     settings = settings,
                     activeProfile = activeProfile,
-                    aiProxyProfile = aiProxyProfile,
-                    nodes = nodes,
-                    nodesLoading = nodesLoading,
-                    nodesError = nodesError,
+                    bridgeProfile = bridgeProfile,
+                    ruAppsCount = ruAppsCount,
                     diagnostics = diagnostics,
                     checking = checking,
                     rootAvailable = rootAvailable,
                     onToggleConnection = onToggleConnection,
-                    onToggleComss = { onUpdateSettings(settings.copy(comssAiEnabled = it)) },
-                    onToggleIncy = {
-                        if (it && activeProfile == null) selectedTab = 1
-                        else onUpdateSettings(settings.copy(incyEnabled = it))
-                    },
-                    onRefreshNodes = onRefreshNodes,
-                    onCheckComss = onCheckComss,
-                    onOpenProfiles = { selectedTab = 1 }
+                    onRunDiagnostics = onRunDiagnostics,
+                    onClearBridge = onClearBridgeProfile,
+                    onSwapHops = onSwapHops,
+                    onOpenProfiles = { navigate(1) },
+                    onOpenSettings = { navigate(2) }
                 )
                 1 -> ProfilesTab(
+                    modifier = mod,
                     profiles = profiles,
+                    subscriptions = subscriptions,
                     selectedProfileId = settings.selectedProfileId,
-                    aiProxyProfileId = settings.aiProxyProfileId,
+                    bridgeProfileId = settings.aiProxyProfileId,
+                    isConnected = connectionState.status == TunnelStatus.CONNECTED,
                     pingMap = pingMap,
                     pingingAll = pingingAll,
+                    pingProgress = pingProgress,
+                    pingViaTunnel = pingViaTunnel,
+                    refreshingSubUrl = refreshingSubUrl,
                     sendHwid = settings.sendHwid,
                     deviceHwid = deviceHwid,
                     importing = importing,
                     importStatus = importStatus,
                     onToggleSendHwid = { onUpdateSettings(settings.copy(sendHwid = it)) },
                     onCopyHwid = onCopyHwid,
+                    onCopyProfileUri = onCopyProfileUri,
                     onImportInput = onImportInput,
+                    onRefreshSubscription = onRefreshSubscription,
+                    onDeleteSubscription = onDeleteSubscription,
                     onReadClipboard = onReadClipboard,
+                    onTogglePingViaTunnel = onTogglePingViaTunnel,
                     onPingAll = onPingAllProfiles,
+                    onCancelPing = onCancelPing,
                     onSelectProfile = onSelectProfile,
-                    onSetAiProxyProfile = onSetAiProxyProfile,
+                    onSetBridgeProfile = onSetBridgeProfile,
                     onDeleteProfile = onDeleteProfile,
                     onClearProfiles = onClearProfiles
                 )
                 2 -> SettingsTab(
+                    modifier = mod,
                     settings = settings,
+                    installedApps = installedApps,
+                    appsLoading = appsLoading,
+                    ruAppsCount = ruAppsCount,
                     rootAvailable = rootAvailable,
+                    onLoadInstalledApps = onLoadInstalledApps,
                     onUpdateSettings = onUpdateSettings,
                     onShowConfig = { showConfigPreview = true },
+                    onCopyLogs = onCopyLogs,
                     onClearLogs = onClearLogs
+                )
+            }
+        }
+
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            contentWindowInsets = WindowInsets.safeDrawing,
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Text(
+                            text = tabTitles[selectedTab],
+                            style = MaterialTheme.typography.titleLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    actions = {
+                        if (selectedTab == 0) {
+                            IconButton(onClick = { showHelp = true }) {
+                                Icon(
+                                    Icons.AutoMirrored.Rounded.HelpOutline,
+                                    contentDescription = "Как работает DualHop",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.background,
+                        titleContentColor = MaterialTheme.colorScheme.onBackground
+                    )
+                )
+            },
+            bottomBar = {
+                if (!useRail) {
+                    NavigationBar(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        tonalElevation = 0.dp
+                    ) {
+                        val navColors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        NavigationBarItem(
+                            selected = selectedTab == 0,
+                            onClick = { navigate(0) },
+                            icon = { Icon(Icons.Rounded.Home, contentDescription = null) },
+                            label = { Text("Главная", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            colors = navColors
+                        )
+                        NavigationBarItem(
+                            selected = selectedTab == 1,
+                            onClick = { navigate(1) },
+                            icon = { Icon(Icons.AutoMirrored.Rounded.List, contentDescription = null) },
+                            label = { Text("Профили", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            colors = navColors
+                        )
+                        NavigationBarItem(
+                            selected = selectedTab == 2,
+                            onClick = { navigate(2) },
+                            icon = { Icon(Icons.Rounded.Settings, contentDescription = null) },
+                            label = { Text("Настройки", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            colors = navColors
+                        )
+                    }
+                }
+            }
+        ) { innerPadding ->
+            if (useRail) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                ) {
+                    NavigationRail(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        modifier = Modifier.fillMaxHeight()
+                    ) {
+                        val railColors = NavigationRailItemDefaults.colors(
+                            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        NavigationRailItem(
+                            selected = selectedTab == 0,
+                            onClick = { navigate(0) },
+                            icon = { Icon(Icons.Rounded.Home, contentDescription = null) },
+                            label = { Text("Главная") },
+                            colors = railColors
+                        )
+                        NavigationRailItem(
+                            selected = selectedTab == 1,
+                            onClick = { navigate(1) },
+                            icon = { Icon(Icons.AutoMirrored.Rounded.List, contentDescription = null) },
+                            label = { Text("Профили") },
+                            colors = railColors
+                        )
+                        NavigationRailItem(
+                            selected = selectedTab == 2,
+                            onClick = { navigate(2) },
+                            icon = { Icon(Icons.Rounded.Settings, contentDescription = null) },
+                            label = { Text("Настройки") },
+                            colors = railColors
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .padding(horizontal = 24.dp),
+                        contentAlignment = Alignment.TopCenter
+                    ) {
+                        content(Modifier.widthIn(max = 880.dp).fillMaxSize())
+                    }
+                }
+            } else {
+                content(
+                    Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .padding(horizontal = 16.dp)
                 )
             }
         }
     }
 
+    if (showHelp) {
+        AlertDialog(
+            onDismissRequest = { showHelp = false },
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            title = { Text("Как работает DualHop", style = MaterialTheme.typography.titleLarge) },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    HelpStep(
+                        title = "Основной сервер (Hop 1)",
+                        body = "Выберите рабочий узел во вкладке «Профили» — через него идёт основной трафик (например, узел обхода LTE)."
+                    )
+                    HelpStep(
+                        title = "Второй мост (Hop 2)",
+                        body = "Отметьте второй узел кнопкой «Мост». В «Настройках» выберите режим: только выбранные пресеты (ИИ, Google, YouTube) или весь трафик каскадом."
+                    )
+                    HelpStep(
+                        title = "Исключения и шторка",
+                        body = "Включите обход российских приложений и доменов .ru / .рф, либо выберите банки вручную. Плитку DualHop можно добавить в шторку Android."
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showHelp = false }) { Text("Понятно") }
+            }
+        )
+    }
+
     if (showConfigPreview) {
         AlertDialog(
             onDismissRequest = { showConfigPreview = false },
-            containerColor = SurfaceDark,
-            title = { Text("Конфиг sing-box JSON", color = TextPrimary) },
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            title = { Text("Конфиг sing-box JSON", style = MaterialTheme.typography.titleLarge) },
             text = {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(360.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(BgDark)
-                        .padding(10.dp)
+                        .height(340.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                        .padding(12.dp)
                         .verticalScroll(rememberScrollState())
                         .horizontalScroll(rememberScrollState())
                 ) {
                     Text(
                         text = lastConfigJson.ifBlank { "Нажмите «Подключить», чтобы сгенерировать конфиг." },
                         fontFamily = FontFamily.Monospace,
-                        fontSize = 13.sp,
-                        color = Accent
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary
                     )
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showConfigPreview = false }) {
-                    Text("Закрыть", color = Accent)
-                }
+                TextButton(onClick = { showConfigPreview = false }) { Text("Закрыть") }
             }
         )
+    }
+}
+
+@Composable
+private fun HelpStep(title: String, body: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+        Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
 @Composable
 private fun HomeTab(
+    modifier: Modifier,
+    wide: Boolean,
     connectionState: ConnectionState,
     settings: AppSettings,
     activeProfile: ProxyProfile?,
-    aiProxyProfile: ProxyProfile?,
-    nodes: ComssNodesResponse?,
-    nodesLoading: Boolean,
-    nodesError: String?,
+    bridgeProfile: ProxyProfile?,
+    ruAppsCount: Int?,
     diagnostics: DiagnosticsResult?,
     checking: Boolean,
     rootAvailable: Boolean?,
     onToggleConnection: () -> Unit,
-    onToggleComss: (Boolean) -> Unit,
-    onToggleIncy: (Boolean) -> Unit,
-    onRefreshNodes: () -> Unit,
-    onCheckComss: () -> Unit,
-    onOpenProfiles: () -> Unit
+    onRunDiagnostics: () -> Unit,
+    onClearBridge: () -> Unit,
+    onSwapHops: () -> Unit,
+    onOpenProfiles: () -> Unit,
+    onOpenSettings: () -> Unit
 ) {
     val isConnected = connectionState.status == TunnelStatus.CONNECTED
     val retryStop = connectionState.status == TunnelStatus.ERROR && connectionState.activeMode != null
     val isConnecting = connectionState.status == TunnelStatus.CONNECTING
+    val colors = LocalDualHopColors.current
+    val reduceMotion = LocalReduceMotion.current
+    val haptic = LocalHapticFeedback.current
 
-    Column(
-        modifier = Modifier.fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(vertical = 20.dp)
-    ) {
-        Text("DualHop", fontSize = 21.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
-        Spacer(Modifier.height(32.dp))
-        Text(
-            text = when (connectionState.status) {
-                TunnelStatus.CONNECTED -> "Подключено"
-                TunnelStatus.CONNECTING -> "Подключение…"
-                TunnelStatus.ERROR -> "Ошибка подключения"
-                TunnelStatus.DISCONNECTED -> "Отключено"
-            },
-            fontSize = 30.sp,
-            lineHeight = 36.sp,
-            color = if (connectionState.status == TunnelStatus.ERROR) AccentRed else TextPrimary
-        )
-        val mode = when (connectionState.activeMode ?: settings.engineMode) {
-            EngineMode.APATCH_TPROXY -> "APatch · TPROXY"
-            EngineMode.VPN_SERVICE -> "Android VPN"
-            EngineMode.AUTO -> when (rootAvailable) {
-                true -> "Авто · APatch"
-                false -> "Авто · Android VPN"
-                null -> "Автоматический выбор"
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(isConnected, connectionState.connectedSinceEpochMs) {
+        if (isConnected && connectionState.connectedSinceEpochMs != null) {
+            while (true) {
+                nowMs = System.currentTimeMillis()
+                delay(1000)
             }
         }
-        Text(
-            text = when {
-                isConnected -> mode
-                connectionState.message == "Отключено" -> mode
-                else -> connectionState.message
-            },
-            fontSize = 14.sp,
-            color = TextSecondary,
-            modifier = Modifier.padding(top = 6.dp, bottom = 18.dp)
-        )
-        Button(
-            onClick = onToggleConnection,
-            enabled = !isConnecting && (retryStop || isConnected || settings.comssAiEnabled || settings.incyEnabled),
-            shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = if (isConnected) SurfaceElevated else Accent,
-                contentColor = if (isConnected) TextPrimary else BgDark
-            ),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            if (isConnecting) {
-                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-            } else {
-                Icon(Icons.Rounded.PowerSettingsNew, contentDescription = null, modifier = Modifier.size(20.dp))
+    }
+
+    val modeLabel = when (connectionState.activeMode ?: settings.engineMode) {
+        EngineMode.APATCH_TPROXY -> "APatch · TPROXY"
+        EngineMode.VPN_SERVICE -> "Android VPN"
+        EngineMode.AUTO -> when (rootAvailable) {
+            true -> "Авто · APatch"
+            false -> "Авто · Android VPN"
+            null -> "Автоматический выбор"
+        }
+    }
+
+    val statusColor by animateColorAsState(
+        targetValue = when (connectionState.status) {
+            TunnelStatus.CONNECTED -> colors.success
+            TunnelStatus.CONNECTING -> MaterialTheme.colorScheme.primary
+            TunnelStatus.ERROR -> colors.danger
+            TunnelStatus.DISCONNECTED -> MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        animationSpec = tween(if (reduceMotion) 0 else 200),
+        label = "statusColor"
+    )
+
+    val statusContainer by animateColorAsState(
+        targetValue = when (connectionState.status) {
+            TunnelStatus.CONNECTED -> colors.successContainer
+            TunnelStatus.CONNECTING -> MaterialTheme.colorScheme.primaryContainer
+            TunnelStatus.ERROR -> colors.dangerContainer
+            TunnelStatus.DISCONNECTED -> MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        animationSpec = tween(if (reduceMotion) 0 else 200),
+        label = "statusContainer"
+    )
+
+    val heroBlock: @Composable () -> Unit = {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Surface(
+                color = statusContainer,
+                shape = CircleShape,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = when (connectionState.status) {
+                            TunnelStatus.CONNECTED -> Icons.Rounded.CheckCircle
+                            TunnelStatus.ERROR -> Icons.Rounded.ErrorOutline
+                            else -> Icons.Rounded.Shield
+                        },
+                        contentDescription = null,
+                        tint = statusColor,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = when (connectionState.status) {
+                            TunnelStatus.CONNECTED -> if (bridgeProfile != null) "2-хоповый мост" else "1 узел"
+                            TunnelStatus.CONNECTING -> "Запуск…"
+                            TunnelStatus.ERROR -> "Нужно внимание"
+                            TunnelStatus.DISCONNECTED -> if (bridgeProfile != null) "Готов · 2 хопа" else "Готов · 1 узел"
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = statusColor
+                    )
+                }
             }
-            Spacer(Modifier.width(10.dp))
+
+            Spacer(Modifier.height(14.dp))
             Text(
-                when {
-                    isConnecting -> "Подождите…"
-                    retryStop -> "Повторить остановку"
-                    isConnected -> "Отключить"
-                    else -> "Подключить"
+                text = when (connectionState.status) {
+                    TunnelStatus.CONNECTED -> "Подключено"
+                    TunnelStatus.CONNECTING -> "Подключение…"
+                    TunnelStatus.ERROR -> "Ошибка подключения"
+                    TunnelStatus.DISCONNECTED -> "Отключено"
                 },
-                modifier = Modifier.padding(vertical = 7.dp),
-                fontSize = 16.sp
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.onBackground
             )
-        }
-        if (!settings.comssAiEnabled && !settings.incyEnabled) {
-            Text("Включите Comss AI или выберите профиль INCY.", color = TextSecondary, fontSize = 14.sp)
-        }
-        Spacer(Modifier.height(24.dp))
 
-        // Comss AI Card
+            val subtitle = when {
+                isConnected && connectionState.connectedSinceEpochMs != null ->
+                    "$modeLabel · ${formatDuration(nowMs - connectionState.connectedSinceEpochMs)}"
+                isConnected -> modeLabel
+                connectionState.message == "Отключено" -> modeLabel
+                else -> connectionState.message
+            }
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp, bottom = 18.dp)
+            )
+
+            Button(
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    if (!isConnected && !retryStop && !isConnecting && activeProfile == null) onOpenProfiles()
+                    else onToggleConnection()
+                },
+                enabled = !isConnecting,
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (isConnected) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.primary,
+                    contentColor = if (isConnected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onPrimary
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 56.dp)
+            ) {
+                if (isConnecting) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                } else {
+                    Icon(Icons.Rounded.PowerSettingsNew, contentDescription = null, modifier = Modifier.size(20.dp))
+                }
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = when {
+                        isConnecting -> "Подождите…"
+                        retryStop -> "Повторить остановку"
+                        isConnected -> "Отключить"
+                        activeProfile == null -> "Выбрать профиль"
+                        else -> "Подключить"
+                    },
+                    style = MaterialTheme.typography.titleMedium
+                )
+            }
+        }
+    }
+
+    val routeCard: @Composable () -> Unit = {
         AppCard {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Comss AI (Smart DNS)", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
-                    val dnsIps = ComssRepository.resolveDnsIps(nodes)
-                    Text(
-                        text = "DNS: ${dnsIps.joinToString(", ")}",
-                        fontSize = 12.sp,
-                        color = TextSecondary
-                    )
-                }
-                IconButton(onClick = onRefreshNodes, enabled = !nodesLoading) {
-                    if (nodesLoading) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = Accent)
-                    } else {
-                        Icon(Icons.Rounded.Refresh, contentDescription = "Обновить узлы", tint = Accent)
-                    }
-                }
-                Switch(checked = settings.comssAiEnabled, onCheckedChange = onToggleComss)
-            }
-
-            if (nodes != null && nodes.nodes.isNotEmpty()) {
-                Spacer(Modifier.height(10.dp))
                 Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    nodes.nodes.take(3).forEach { node ->
-                        val color = if (node.up) AccentGreen else AccentRed
-                        val place = node.google?.place?.takeIf { it.isNotBlank() } ?: if (node.up) "доступен" else "нет связи"
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(SurfaceElevated)
-                                .padding(horizontal = 10.dp, vertical = 6.dp)
-                        ) {
-                            Text(
-                                text = "${node.id} • $place",
-                                fontSize = 13.sp,
-                                color = color
-                            )
-                        }
-                    }
-                }
-            }
-            if (!nodesError.isNullOrBlank()) {
-                Spacer(Modifier.height(6.dp))
-                Text("Не удалось обновить узлы. $nodesError", fontSize = 13.sp, color = AccentAmber)
-            }
-
-            Spacer(Modifier.height(10.dp))
-            OutlinedButton(
-                onClick = onCheckComss,
-                enabled = !checking,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                if (checking) {
-                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Accent)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Проверка пинга, Gemini и ChatGPT...")
-                } else {
-                    Text("Проверить связь с Gemini и ChatGPT")
-                }
-            }
-            if (diagnostics != null) {
-                Spacer(Modifier.height(8.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    val pingText = diagnostics.pingMs?.let { "$it мс" } ?: "таймаут"
-                    val pingColor = when {
-                        diagnostics.pingMs == null -> AccentRed
-                        diagnostics.pingMs < 250 -> AccentGreen
-                        else -> AccentAmber
-                    }
-                    Text("Пинг (Google 204): $pingText", fontSize = 12.sp, color = pingColor)
-
-                    val gl = diagnostics.googleGl ?: "?"
-                    val geminiText = when {
-                        diagnostics.geminiOk -> "Gemini / Google: $gl (Доступен)"
-                        gl == "RU" -> "Gemini / Google: RU (Заблокирован по региону — выбери узел ИИ!)"
-                        else -> "Gemini / Google: $gl (Недоступен)"
-                    }
-                    Text(
-                        text = geminiText,
-                        fontSize = 12.sp,
-                        color = if (diagnostics.geminiOk) AccentGreen else AccentRed
+                    Icon(
+                        Icons.Rounded.Route,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
                     )
-
-                    if (!diagnostics.chatGptSummary.isNullOrBlank()) {
-                        Text(
-                            text = "ChatGPT: ${diagnostics.chatGptSummary}",
-                            fontSize = 12.sp,
-                            color = if (diagnostics.chatGptSummary.contains("loc=RU")) AccentAmber else AccentGreen
+                    Text("Маршрут", style = MaterialTheme.typography.titleMedium)
+                }
+                if (activeProfile != null && bridgeProfile != null) {
+                    IconButton(onClick = onSwapHops) {
+                        Icon(
+                            Icons.Rounded.SwapVert,
+                            contentDescription = "Поменять местами Hop 1 и Hop 2",
+                            tint = MaterialTheme.colorScheme.primary
                         )
                     }
-                    if (!diagnostics.error.isNullOrBlank()) {
-                        Text(diagnostics.error, fontSize = 13.sp, color = AccentAmber)
-                    }
                 }
             }
-        }
+            Spacer(Modifier.height(8.dp))
 
-        Spacer(Modifier.height(12.dp))
-
-        // INCY Card
-        AppCard(onClick = onOpenProfiles) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(onClick = onOpenProfiles)
+                    .padding(vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Профиль INCY",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = TextPrimary
-                    )
-                    if (settings.incyEnabled && activeProfile != null) {
+                    Text("Основной сервер (Hop 1)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(2.dp))
+                    if (activeProfile != null) {
                         Text(
-                            text = "${activeProfile.name} (${activeProfile.protocol.uppercase()})",
-                            fontSize = 12.sp,
-                            color = Accent,
+                            text = activeProfile.name,
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Medium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        if (aiProxyProfile != null && aiProxyProfile.id != activeProfile.id) {
-                            Text(
-                                text = "Цепочка ИИ/Gemini → ${aiProxyProfile.name.trim()}",
-                                fontSize = 12.sp,
-                                color = AccentGreen,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        } else {
-                            Text(
-                                text = "${activeProfile.server}:${activeProfile.port}",
-                                fontSize = 13.sp,
-                                color = TextSecondary
-                            )
-                        }
-                    } else if (!settings.incyEnabled) {
                         Text(
-                            text = "Встроенный прокси выключен. Выбрать профиль",
-                            fontSize = 12.sp,
-                            color = AccentGreen
+                            text = "${activeProfile.protocol.uppercase()} · ${activeProfile.server}:${activeProfile.port}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     } else {
-                        Text("Профиль не выбран — нажмите, чтобы добавить", fontSize = 12.sp, color = AccentAmber)
+                        Text(
+                            text = "Не выбран — нажмите, чтобы добавить",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.warning
+                        )
                     }
                 }
-                Switch(checked = settings.incyEnabled, onCheckedChange = onToggleIncy)
+                Icon(
+                    Icons.Rounded.ChevronRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+
+            HorizontalDivider(
+                modifier = Modifier.padding(vertical = 8.dp),
+                color = MaterialTheme.colorScheme.outlineVariant
+            )
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(onClick = onOpenProfiles)
+                    .padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Второй мост (Hop 2)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(2.dp))
+                    if (bridgeProfile != null) {
+                        Text(
+                            text = bridgeProfile.name,
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Medium,
+                            color = colors.success,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        val emptyRules = settings.bridgeMode == BridgeMode.SELECTED_PRESETS &&
+                            settings.bridgePresets.isEmpty() && settings.customAiDomains.isBlank()
+                        val bridgeScope = when {
+                            settings.bridgeMode == BridgeMode.ALL_TRAFFIC -> "Весь трафик (каскад)"
+                            emptyRules -> "Правила не выбраны — настройте"
+                            else -> buildList {
+                                settings.bridgePresets.forEach { add(it.label) }
+                                if (settings.customAiDomains.isNotBlank()) add("Свои домены")
+                            }.joinToString(" · ")
+                        }
+                        Text(
+                            text = bridgeScope,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (emptyRules) colors.warning else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    } else {
+                        Text(
+                            text = "Выключен · трафик идёт через 1 узел",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                if (bridgeProfile != null) {
+                    IconButton(onClick = onClearBridge) {
+                        Icon(
+                            Icons.Rounded.Close,
+                            contentDescription = "Убрать второй мост",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                } else {
+                    Icon(
+                        Icons.Rounded.ChevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
+            val bypassSummary = buildList {
+                if (settings.bypassRuApps) {
+                    add(if (ruAppsCount != null) "РУ-прил. ($ruAppsCount)" else "РУ-приложения")
+                }
+                if (settings.bypassRuDomains) add(".ru / .рф")
+                if (settings.excludedAppPackages.isNotEmpty()) add("+${settings.excludedAppPackages.size} прил.")
+            }.joinToString(" · ")
+            if (bypassSummary.isNotEmpty()) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(vertical = 8.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable(onClick = onOpenSettings)
+                        .padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "В обход: $bypassSummary",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = "Изменить",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
             }
         }
+    }
 
+    val diagCard: @Composable () -> Unit = {
+        AppCard {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    Icons.Rounded.Speed,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text("Диагностика", style = MaterialTheme.typography.titleMedium)
+            }
+            Spacer(Modifier.height(10.dp))
+            OutlinedButton(
+                onClick = onRunDiagnostics,
+                enabled = !checking,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+            ) {
+                if (checking) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text("Проверка…", textAlign = TextAlign.Center)
+                } else {
+                    Text(
+                        text = if (diagnostics != null) "Повторить проверку" else "Проверить Gemini и ChatGPT",
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+            if (diagnostics != null) {
+                Spacer(Modifier.height(12.dp))
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                ) {
+                    val pingText = diagnostics.pingMs?.let { "$it мс" } ?: "таймаут"
+                    val pingTone = when {
+                        diagnostics.pingMs == null -> colors.danger
+                        diagnostics.pingMs < 250 -> colors.success
+                        else -> colors.warning
+                    }
+                    StatusLine(
+                        icon = if (diagnostics.pingMs != null) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
+                        tint = pingTone,
+                        text = "Пинг (Google 204): $pingText"
+                    )
+
+                    val gl = diagnostics.googleGl ?: "?"
+                    val geminiText = when {
+                        diagnostics.geminiOk -> "Gemini / Google: $gl (доступен)"
+                        gl == "RU" -> "Gemini / Google: RU (регион ограничен — включите мост)"
+                        else -> "Gemini / Google: $gl (недоступен)"
+                    }
+                    StatusLine(
+                        icon = if (diagnostics.geminiOk) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
+                        tint = if (diagnostics.geminiOk) colors.success else colors.danger,
+                        text = geminiText
+                    )
+
+                    if (!diagnostics.chatGptSummary.isNullOrBlank()) {
+                        val isRu = diagnostics.chatGptSummary.contains("loc=RU")
+                        StatusLine(
+                            icon = if (isRu) Icons.Rounded.WarningAmber else Icons.Rounded.CheckCircle,
+                            tint = if (isRu) colors.warning else colors.success,
+                            text = "ChatGPT: ${diagnostics.chatGptSummary}"
+                        )
+                    }
+                    if (!diagnostics.error.isNullOrBlank()) {
+                        Text(
+                            text = diagnostics.error,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.warning
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    val footerNote: @Composable () -> Unit = {
         if (isConnected) {
-            Spacer(Modifier.height(12.dp))
             Text(
-                text = when {
-                    connectionState.activeMode == EngineMode.APATCH_TPROXY && !settings.incyEnabled ->
-                        "Выборочный режим APatch. Можно использовать внешний VPN."
-                    connectionState.activeMode == EngineMode.APATCH_TPROXY ->
-                        "Трафик идёт через iptables TPROXY. Системный VPN-слот Android свободен."
-                    else ->
-                        "DualHop использует системный VPN Android."
+                text = if (connectionState.activeMode == EngineMode.APATCH_TPROXY) {
+                    "Трафик идёт через iptables TPROXY. Системный VPN-слот Android свободен."
+                } else {
+                    "DualHop использует системный VPN Android."
                 },
-                fontSize = 12.sp,
-                color = TextSecondary
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+        }
+    }
+
+    if (wide) {
+        Row(
+            modifier = modifier
+                .verticalScroll(rememberScrollState())
+                .padding(vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(20.dp),
+            verticalAlignment = Alignment.Top
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                heroBlock()
+                diagCard()
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                routeCard()
+                footerNote()
+            }
+        }
+    } else {
+        Column(
+            modifier = modifier
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Spacer(Modifier.height(4.dp))
+            heroBlock()
+            Spacer(Modifier.height(8.dp))
+            routeCard()
+            diagCard()
+            footerNote()
         }
     }
 }
 
 @Composable
+private fun StatusLine(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    tint: Color,
+    text: String
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
+        Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
+    }
+}
+
+@Composable
 private fun ProfilesTab(
+    modifier: Modifier,
     profiles: List<ProxyProfile>,
+    subscriptions: List<SavedSubscription>,
     selectedProfileId: String?,
-    aiProxyProfileId: String?,
+    bridgeProfileId: String?,
+    isConnected: Boolean,
     pingMap: Map<String, Int?>,
     pingingAll: Boolean,
+    pingProgress: Pair<Int, Int>?,
+    pingViaTunnel: Boolean,
+    refreshingSubUrl: String?,
     sendHwid: Boolean,
     deviceHwid: () -> String,
     importing: Boolean,
     importStatus: String?,
     onToggleSendHwid: (Boolean) -> Unit,
     onCopyHwid: () -> Unit,
-    onImportInput: (String) -> Unit,
+    onCopyProfileUri: (ProxyProfile) -> Unit,
+    onImportInput: (String, (Boolean) -> Unit) -> Unit,
+    onRefreshSubscription: (String) -> Unit,
+    onDeleteSubscription: (String) -> Unit,
     onReadClipboard: () -> String,
+    onTogglePingViaTunnel: (Boolean) -> Unit,
     onPingAll: (List<ProxyProfile>) -> Unit,
+    onCancelPing: () -> Unit,
     onSelectProfile: (String) -> Unit,
-    onSetAiProxyProfile: (String) -> Unit,
+    onSetBridgeProfile: (String) -> Unit,
     onDeleteProfile: (String) -> Unit,
     onClearProfiles: () -> Unit
 ) {
-    var inputText by remember { mutableStateOf("") }
-    var searchQuery by remember { mutableStateOf("") }
-    var activeFilter by remember { mutableIntStateOf(0) } // 0=Все, 1=LTE, 2=ИИ
-    var sortByPing by remember { mutableStateOf(false) }
+    val colors = LocalDualHopColors.current
+    var inputText by rememberSaveable { mutableStateOf("") }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var activeFilter by rememberSaveable { mutableIntStateOf(0) } // 0=Все, 1=LTE, 2=ИИ
+    var sortByPing by rememberSaveable { mutableStateOf(false) }
+    var importExpanded by rememberSaveable { mutableStateOf(profiles.isEmpty()) }
+    var confirmClear by remember { mutableStateOf(false) }
+    var subToDelete by remember { mutableStateOf<SavedSubscription?>(null) }
+
+    LaunchedEffect(profiles.isEmpty(), importStatus) {
+        if (profiles.isEmpty() || importStatus?.startsWith("Ошибка") == true) {
+            importExpanded = true
+        }
+    }
 
     val filteredProfiles = remember(profiles, searchQuery, activeFilter, sortByPing, pingMap) {
         val q = searchQuery.trim().lowercase()
@@ -561,227 +1046,442 @@ private fun ProfilesTab(
                 p.protocol.lowercase().contains(q)
             matchesFilter && matchesQuery
         }
-        if (sortByPing) {
-            base.sortedBy { pingMap[it.id] ?: Int.MAX_VALUE }
-        } else {
-            base
-        }
+        if (sortByPing) base.sortedBy { pingMap[it.id] ?: Int.MAX_VALUE } else base
     }
 
-    var confirmClear by remember { mutableStateOf(false) }
     if (confirmClear) {
         AlertDialog(
             onDismissRequest = { confirmClear = false },
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
             title = { Text("Удалить все профили?") },
-            text = { Text("Чтобы восстановить профили, потребуется повторный импорт.") },
+            text = { Text("Подписки и сохранённые серверы будут очищены. Потребуется повторный импорт.") },
             confirmButton = {
                 TextButton(onClick = { confirmClear = false; onClearProfiles() }) {
-                    Text("Удалить все", color = AccentRed)
+                    Text("Удалить все", color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Отмена") } }
         )
     }
 
+    if (subToDelete != null) {
+        val target = subToDelete!!
+        AlertDialog(
+            onDismissRequest = { subToDelete = null },
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            title = { Text("Удалить подписку?") },
+            text = { Text("Подписка «${target.name.ifBlank { target.url }}» и её профили будут удалены.") },
+            confirmButton = {
+                TextButton(onClick = { subToDelete = null; onDeleteSubscription(target.url) }) {
+                    Text("Удалить", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { subToDelete = null }) { Text("Отмена") } }
+        )
+    }
+
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 16.dp),
+        modifier = modifier.imePadding(),
+        contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         item {
-            Text("Профили", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
-            Text("Выберите основной сервер. Для второго узла нажмите «ИИ».",
-                fontSize = 14.sp, color = TextSecondary, modifier = Modifier.padding(vertical = 8.dp))
+            Text(
+                "Нажмите на узел для Hop 1. Для второго моста нажмите «Мост».",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 4.dp)
+            )
         }
-        item {
-            AppCard {
-                OutlinedTextField(
-                    value = inputText,
-                    onValueChange = { inputText = it },
-                    label = { Text("Ссылка, подписка или JSON") },
-                    maxLines = 4,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = { inputText = onReadClipboard() },
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Rounded.ContentPaste, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Вставить")
-                    }
-                    Button(
-                        onClick = {
-                            onImportInput(inputText)
-                            inputText = ""
-                        },
-                        enabled = !importing && inputText.isNotBlank(),
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = BgDark)
-                    ) {
-                        if (importing) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = BgDark)
-                        } else {
-                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Импорт")
+
+        if (subscriptions.isNotEmpty()) {
+            item {
+                AppCard {
+                    Text("Подписки", style = MaterialTheme.typography.titleSmall)
+                    Spacer(Modifier.height(6.dp))
+                    subscriptions.forEachIndexed { idx, sub ->
+                        if (idx > 0) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(vertical = 6.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant
+                            )
+                        }
+                        val isRefreshing = refreshingSubUrl == sub.url
+                        val meta = formatSubscriptionMeta(sub)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = sub.name.ifBlank { sub.url },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (meta.isNotEmpty()) {
+                                    Text(
+                                        text = meta,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            IconButton(
+                                onClick = { onRefreshSubscription(sub.url) },
+                                enabled = refreshingSubUrl == null
+                            ) {
+                                if (isRefreshing) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        strokeWidth = 2.dp,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                } else {
+                                    Icon(
+                                        Icons.Rounded.Refresh,
+                                        contentDescription = "Обновить подписку",
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+                            IconButton(onClick = { subToDelete = sub }) {
+                                Icon(
+                                    Icons.Rounded.Delete,
+                                    contentDescription = "Удалить подписку",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
-                }
-                if (!importStatus.isNullOrBlank()) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(importStatus, fontSize = 12.sp, color = Accent)
-                }
-                Spacer(Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Отправлять HWID серверу подписки", fontSize = 14.sp, color = TextPrimary)
-                        Text("Только по HTTPS. Сервер получит идентификатор, модель и версию Android.",
-                            fontSize = 13.sp, color = TextSecondary)
-                        TextButton(onClick = onCopyHwid) {
-                            Text(if (sendHwid) "Копировать HWID · ${deviceHwid()}" else "Копировать HWID")
-                        }
-                    }
-                    Switch(checked = sendHwid, onCheckedChange = onToggleSendHwid)
                 }
             }
+        }
 
-            Spacer(Modifier.height(12.dp))
-
-            if (profiles.isEmpty()) {
-                Box(modifier = Modifier.fillMaxWidth().padding(top = 32.dp), contentAlignment = Alignment.Center) {
-                    Text("Нет сохранённых профилей", color = TextSecondary)
+        item {
+            if (profiles.isNotEmpty()) {
+                FilledTonalButton(
+                    onClick = { importExpanded = !importExpanded },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                ) {
+                    Icon(
+                        if (importExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (importExpanded) "Скрыть форму импорта" else "Добавить профиль или подписку")
                 }
-            } else {
+            }
+            AnimatedVisibility(
+                visible = importExpanded || profiles.isEmpty(),
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut()
+            ) {
+                Box(modifier = Modifier.padding(top = if (profiles.isNotEmpty()) 8.dp else 0.dp)) {
+                    AppCard {
+                        OutlinedTextField(
+                            value = inputText,
+                            onValueChange = { inputText = it },
+                            label = { Text("Ссылка, подписка или JSON") },
+                            maxLines = 4,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = { inputText = onReadClipboard() },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .defaultMinSize(minHeight = 48.dp)
+                            ) {
+                                Icon(Icons.Rounded.ContentPaste, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Вставить", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            Button(
+                                onClick = {
+                                    onImportInput(inputText) { ok ->
+                                        if (ok) inputText = ""
+                                    }
+                                },
+                                enabled = !importing && inputText.isNotBlank(),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .defaultMinSize(minHeight = 48.dp)
+                            ) {
+                                if (importing) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(16.dp),
+                                        strokeWidth = 2.dp,
+                                        color = MaterialTheme.colorScheme.onPrimary
+                                    )
+                                } else {
+                                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                }
+                                Spacer(Modifier.width(6.dp))
+                                Text("Импорт", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        SwitchRow(
+                            title = "Передавать HWID устройства",
+                            subtitle = "Только по HTTPS на исходный адрес подписки",
+                            checked = sendHwid,
+                            onCheckedChange = onToggleSendHwid
+                        )
+                        if (sendHwid) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "HWID: ${deviceHwid().take(12)}…",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                TextButton(onClick = onCopyHwid) {
+                                    Text("Копировать")
+                                }
+                            }
+                        }
+                        if (!importStatus.isNullOrBlank()) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = importStatus,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (importStatus.startsWith("Ошибка")) colors.danger else colors.success,
+                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (profiles.isNotEmpty()) {
+            item {
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    placeholder = { Text("Поиск: LTE, NL, DE...") },
+                    placeholder = { Text("Поиск по имени или IP", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Очистить поиск")
+                            }
+                        }
+                    },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(8.dp))
                 Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     FilterChip(
                         selected = activeFilter == 0,
                         onClick = { activeFilter = 0 },
-                        label = { Text("Все (${profiles.size})", fontSize = 13.sp) }
+                        label = { Text("Все (${profiles.size})", maxLines = 1) }
                     )
                     FilterChip(
                         selected = activeFilter == 1,
                         onClick = { activeFilter = 1 },
-                        label = { Text("LTE", fontSize = 13.sp) }
+                        label = { Text("LTE", maxLines = 1) }
                     )
                     FilterChip(
                         selected = activeFilter == 2,
                         onClick = { activeFilter = 2 },
-                        label = { Text("ИИ", fontSize = 13.sp) }
+                        label = { Text("ИИ", maxLines = 1) }
                     )
                     FilterChip(
                         selected = sortByPing,
                         onClick = { sortByPing = !sortByPing },
-                        label = { Text("Быстрые", fontSize = 13.sp) }
+                        label = { Text("По пингу", maxLines = 1) }
                     )
-                    TextButton(
-                        onClick = { onPingAll(filteredProfiles) },
-                        enabled = !pingingAll
+                }
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(if (pingingAll) "Пинг..." else "Пинг", fontSize = 13.sp, color = Accent)
+                        if (pingingAll) {
+                            val label = pingProgress?.let { (done, total) -> "Стоп ($done/$total)" } ?: "Стоп"
+                            OutlinedButton(
+                                onClick = onCancelPing,
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                            ) {
+                                Icon(Icons.Rounded.Stop, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(label, maxLines = 1)
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = { onPingAll(filteredProfiles) },
+                                enabled = filteredProfiles.isNotEmpty(),
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                            ) {
+                                Text("Пинг", maxLines = 1)
+                            }
+                        }
+                        if (isConnected) {
+                            FilterChip(
+                                selected = pingViaTunnel,
+                                onClick = { onTogglePingViaTunnel(!pingViaTunnel) },
+                                label = { Text("Через мост", maxLines = 1) }
+                            )
+                        }
                     }
-                    TextButton(onClick = { confirmClear = true }) {
-                        Text("Очистить", fontSize = 13.sp, color = AccentRed)
+                    TextButton(
+                        onClick = { confirmClear = true },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                    ) {
+                        Text("Очистить", color = MaterialTheme.colorScheme.error, maxLines = 1)
                     }
                 }
-                Spacer(Modifier.height(6.dp))
             }
         }
-        if (profiles.isNotEmpty() && filteredProfiles.isEmpty()) {
-            item { Text("Нет совпадений. Измените запрос или фильтр.", color = TextSecondary) }
+
+        if (profiles.isEmpty()) {
+            item {
+                AppCard {
+                    Text("Профилей пока нет", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "Вставьте ссылку подписки, URI (VLESS / VMess / Trojan / SS / Hy2) или JSON выше.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        } else if (filteredProfiles.isEmpty()) {
+            item {
+                Text(
+                    "Нет совпадений. Измените запрос или фильтр.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
+
         items(filteredProfiles, key = { it.id }) { profile ->
             val selected = profile.id == selectedProfileId
-            val isAiChain = profile.id == aiProxyProfileId
+            val isBridge = profile.id == bridgeProfileId && !selected
             val pingMs = pingMap[profile.id]
             val hasPing = pingMap.containsKey(profile.id)
+
             AppCard(
                 borderColor = when {
-                    selected -> Accent
-                    isAiChain -> AccentGreen
-                    else -> BorderSubtle
+                    selected -> MaterialTheme.colorScheme.primary
+                    isBridge -> colors.success
+                    else -> null
                 },
                 onClick = { onSelectProfile(profile.id) }
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     if (selected) {
                         Icon(
                             Icons.Rounded.CheckCircle,
-                            contentDescription = null,
-                            tint = Accent,
-                            modifier = Modifier.size(18.dp)
+                            contentDescription = "Выбран как Hop 1",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp)
                         )
-                        Spacer(Modifier.width(8.dp))
                     }
+                    Text(
+                        text = profile.name,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (selected || isBridge) {
+                        Text(
+                            text = if (selected) "Hop 1" else "Hop 2",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (selected) MaterialTheme.colorScheme.primary else colors.success,
+                            maxLines = 1
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            profile.name,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = TextPrimary,
+                            text = "${profile.protocol.uppercase()} · ${profile.server}:${profile.port}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                "${profile.protocol.uppercase()} • ${profile.server}:${profile.port}",
-                                fontSize = 13.sp,
-                                color = TextSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
-                            )
-                            if (hasPing) {
-                                val pColor = when {
-                                    pingMs == null -> AccentRed
-                                    pingMs < 150 -> AccentGreen
-                                    pingMs < 350 -> AccentAmber
-                                    else -> AccentRed
-                                }
-                                Text(
-                                    text = pingMs?.let { "${it}ms" } ?: "—",
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = pColor
-                                )
+                        if (hasPing) {
+                            val pColor = when {
+                                pingMs == null -> colors.danger
+                                pingMs < 150 -> colors.success
+                                pingMs < 350 -> colors.warning
+                                else -> colors.danger
                             }
+                            Text(
+                                text = pingMs?.let { "$it мс" } ?: "нет связи",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = pColor,
+                                maxLines = 1
+                            )
                         }
                     }
                     FilterChip(
                         enabled = !selected,
-                        selected = isAiChain,
-                        onClick = { onSetAiProxyProfile(profile.id) },
-                        label = { Text("ИИ", fontSize = 13.sp) }
+                        selected = isBridge,
+                        onClick = { onSetBridgeProfile(profile.id) },
+                        label = { Text("Мост", maxLines = 1) }
                     )
+                    if (profile.rawUri.isNotBlank()) {
+                        IconButton(onClick = { onCopyProfileUri(profile) }) {
+                            Icon(
+                                Icons.Rounded.ContentCopy,
+                                contentDescription = "Копировать ссылку ${profile.name}",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
                     IconButton(onClick = { onDeleteProfile(profile.id) }) {
-                        Icon(Icons.Rounded.Delete, contentDescription = "Удалить ${profile.name}", tint = TextSecondary)
+                        Icon(
+                            Icons.Rounded.Delete,
+                            contentDescription = "Удалить ${profile.name}",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
                 }
             }
@@ -791,164 +1491,529 @@ private fun ProfilesTab(
 
 @Composable
 private fun SettingsTab(
+    modifier: Modifier,
     settings: AppSettings,
+    installedApps: List<InstalledAppInfo>?,
+    appsLoading: Boolean,
+    ruAppsCount: Int?,
     rootAvailable: Boolean?,
+    onLoadInstalledApps: () -> Unit,
     onUpdateSettings: (AppSettings) -> Unit,
     onShowConfig: () -> Unit,
+    onCopyLogs: (String) -> Unit,
     onClearLogs: () -> Unit
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(vertical = 16.dp),
+    val colors = LocalDualHopColors.current
+    val logs by ConnectionController.logs.collectAsState(initial = emptyList())
+    var showAbout by rememberSaveable { mutableStateOf(false) }
+    var showAppPicker by remember { mutableStateOf(false) }
+    var logsExpanded by rememberSaveable { mutableStateOf(false) }
+
+    if (showAbout) AboutDialog { showAbout = false }
+    if (showAppPicker) {
+        AppPickerDialog(
+            apps = installedApps,
+            loading = appsLoading,
+            bypassRuApps = settings.bypassRuApps,
+            selectedPackages = settings.excludedAppPackages,
+            onTogglePackage = { pkg ->
+                val next = if (pkg in settings.excludedAppPackages) {
+                    settings.excludedAppPackages - pkg
+                } else {
+                    settings.excludedAppPackages + pkg
+                }
+                onUpdateSettings(settings.copy(excludedAppPackages = next))
+            },
+            onDismiss = { showAppPicker = false }
+        )
+    }
+
+    LazyColumn(
+        modifier = modifier.imePadding(),
+        contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        var about by rememberSaveable { mutableStateOf(false) }
-        if (about) AboutDialog { about = false }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Настройки", modifier = Modifier.weight(1f), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-            TextButton(onClick = { about = true }) { Text("О приложении") }
-        }
-
-        AppCard {
-            Text("Способ подключения", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
-            Text(
-                text = when (rootAvailable) {
-                    true -> "APatch / Root обнаружен (uid=0)"
-                    false -> "Root не выдан — доступен VpnService"
-                    null -> "Доступ root не проверен"
-                },
-                fontSize = 13.sp,
-                color = if (rootAvailable == true) AccentGreen else TextSecondary
-            )
-            Spacer(Modifier.height(6.dp))
-            EngineMode.entries.forEach { mode ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onUpdateSettings(settings.copy(engineMode = mode)) }
-                        .padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    RadioButton(
-                        selected = settings.engineMode == mode,
-                        onClick = { onUpdateSettings(settings.copy(engineMode = mode)) }
+        // Appearance
+        item {
+            AppCard {
+                Text("Оформление", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(6.dp))
+                ThemeMode.entries.forEach { mode ->
+                    RadioRow(
+                        label = mode.label,
+                        selected = settings.themeMode == mode,
+                        onSelect = { onUpdateSettings(settings.copy(themeMode = mode), ) }
                     )
-                    Text(mode.label, fontSize = 13.sp, color = TextPrimary)
+                }
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 6.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant
+                    )
+                    SwitchRow(
+                        title = "Цвета обоев (Material You)",
+                        subtitle = "Динамическая палитра Android 12+",
+                        checked = settings.dynamicColor,
+                        onCheckedChange = { onUpdateSettings(settings.copy(dynamicColor = it)) }
+                    )
                 }
             }
         }
 
-        AppCard {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Блокировать QUIC (UDP/443) для ИИ", fontSize = 14.sp, color = TextPrimary)
-                    Text("Приложения смогут использовать TCP вместо QUIC", fontSize = 13.sp, color = TextSecondary)
+        // Engine
+        item {
+            AppCard {
+                Text("Способ подключения", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = when (rootAvailable) {
+                        true -> "APatch / Root обнаружен (uid=0)"
+                        false -> "Root не выдан — доступен VpnService"
+                        null -> "Доступ root не проверен"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (rootAvailable == true) colors.success else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(6.dp))
+                EngineMode.entries.forEach { mode ->
+                    RadioRow(
+                        label = mode.label,
+                        selected = settings.engineMode == mode,
+                        onSelect = { onUpdateSettings(settings.copy(engineMode = mode)) }
+                    )
                 }
-                Switch(
+            }
+        }
+
+        // Hop 2 Bridge
+        item {
+            AppCard {
+                Text("Второй мост (Hop 2)", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(6.dp))
+                BridgeMode.entries.forEach { mode ->
+                    RadioRow(
+                        label = mode.label,
+                        selected = settings.bridgeMode == mode,
+                        onSelect = { onUpdateSettings(settings.copy(bridgeMode = mode)) }
+                    )
+                }
+
+                if (settings.bridgeMode == BridgeMode.SELECTED_PRESETS) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        DomainPreset.entries.forEach { preset ->
+                            val active = preset in settings.bridgePresets
+                            FilterChip(
+                                selected = active,
+                                onClick = {
+                                    val next = if (active) settings.bridgePresets - preset
+                                    else settings.bridgePresets + preset
+                                    onUpdateSettings(settings.copy(bridgePresets = next))
+                                },
+                                label = { Text(preset.label, maxLines = 1) }
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    var domainDraft by rememberSaveable(settings.customAiDomains) {
+                        mutableStateOf(settings.customAiDomains)
+                    }
+                    OutlinedTextField(
+                        value = domainDraft,
+                        onValueChange = { domainDraft = it },
+                        label = { Text("Свои домены для моста") },
+                        placeholder = { Text("midjourney.com, deepseek.com") },
+                        maxLines = 3,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (domainDraft != settings.customAiDomains) {
+                        Spacer(Modifier.height(8.dp))
+                        Button(
+                            onClick = { onUpdateSettings(settings.copy(customAiDomains = domainDraft)) },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                        ) {
+                            Text("Применить домены")
+                        }
+                    }
+                }
+
+                HorizontalDivider(
+                    modifier = Modifier.padding(vertical = 8.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant
+                )
+                SwitchRow(
+                    title = "Блокировать QUIC (UDP/443) для ИИ",
+                    subtitle = "Приложения будут использовать TCP вместо UDP",
                     checked = settings.blockQuicForAi,
                     onCheckedChange = { onUpdateSettings(settings.copy(blockQuicForAi = it)) }
                 )
             }
-            Spacer(Modifier.height(10.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Пускать Comss через INCY", fontSize = 14.sp, color = TextPrimary)
-                    Text("Если выключено, подключение к узлам Comss идёт напрямую", fontSize = 13.sp, color = TextSecondary)
-                }
-                Switch(
-                    checked = settings.routeComssViaProxy,
-                    onCheckedChange = { onUpdateSettings(settings.copy(routeComssViaProxy = it)) }
+        }
+
+        // Bypass rules
+        item {
+            AppCard {
+                Text("Исключения (в обход туннеля)", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(6.dp))
+                SwitchRow(
+                    title = "Исключить российские приложения",
+                    subtitle = if (ruAppsCount != null) "Найдено на устройстве: $ruAppsCount"
+                    else "Банки, Госуслуги, маркетплейсы, Яндекс, VK…",
+                    checked = settings.bypassRuApps,
+                    onCheckedChange = { onUpdateSettings(settings.copy(bypassRuApps = it)) }
                 )
+                HorizontalDivider(
+                    modifier = Modifier.padding(vertical = 6.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant
+                )
+                SwitchRow(
+                    title = "Пускать домены .ru / .рф напрямую",
+                    subtitle = "Прямой DNS и выход мимо прокси",
+                    checked = settings.bypassRuDomains,
+                    onCheckedChange = { onUpdateSettings(settings.copy(bypassRuDomains = it)) }
+                )
+                Spacer(Modifier.height(10.dp))
+                OutlinedButton(
+                    onClick = {
+                        onLoadInstalledApps()
+                        showAppPicker = true
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                ) {
+                    Text("Выбрать приложения вручную (${settings.excludedAppPackages.size})")
+                }
             }
         }
 
-        AppCard {
-            var domainDraft by rememberSaveable(settings.customAiDomains) {
-                mutableStateOf(settings.customAiDomains)
-            }
-            Text("Домены ИИ через запятую или с новой строки", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
-            Spacer(Modifier.height(6.dp))
-            OutlinedTextField(
-                value = domainDraft,
-                onValueChange = { domainDraft = it },
-                placeholder = { Text("midjourney.com, deepseek.com") },
-                maxLines = 3,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(Modifier.height(10.dp))
-            if (domainDraft != settings.customAiDomains) {
-                Button(onClick = { onUpdateSettings(settings.copy(customAiDomains = domainDraft)) }) {
-                    Text("Применить домены")
+        // Maintenance & logs (inline inside parent LazyColumn — zero nested scroll!)
+        item {
+            AppCard {
+                Text("Обслуживание", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(10.dp))
+                OutlinedButton(
+                    onClick = onShowConfig,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                ) {
+                    Icon(Icons.Rounded.Code, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Конфигурация sing-box")
+                }
+                Spacer(Modifier.height(8.dp))
+                SwitchRow(
+                    title = "Подробный журнал",
+                    subtitle = "Перезапустит активное соединение",
+                    checked = settings.verboseLogs,
+                    onCheckedChange = { onUpdateSettings(settings.copy(verboseLogs = it)) }
+                )
+                HorizontalDivider(
+                    modifier = Modifier.padding(vertical = 6.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { logsExpanded = !logsExpanded },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("Журнал (${logs.size})", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                    Icon(
+                        if (logsExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                        contentDescription = if (logsExpanded) "Свернуть журнал" else "Развернуть журнал",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (logsExpanded) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
+                    ) {
+                        TextButton(
+                            onClick = { onCopyLogs(logs.joinToString("\n")) },
+                            enabled = logs.isNotEmpty()
+                        ) { Text("Копировать") }
+                        TextButton(
+                            onClick = onClearLogs,
+                            enabled = logs.isNotEmpty()
+                        ) { Text("Очистить") }
+                    }
+                    if (logs.isEmpty()) {
+                        Text(
+                            "Записей пока нет",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                                .padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            logs.asReversed().take(60).forEach { line ->
+                                Text(
+                                    text = line,
+                                    fontFamily = FontFamily.Monospace,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+                HorizontalDivider(
+                    modifier = Modifier.padding(vertical = 6.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant
+                )
+                TextButton(
+                    onClick = { showAbout = true },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                ) {
+                    Text("О приложении и обновления")
                 }
             }
-            OutlinedButton(onClick = onShowConfig, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Rounded.Code, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Конфигурация sing-box")
-            }
-        }
-
-        AppCard {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Подробный журнал", color = TextPrimary)
-                    Text("Для диагностики. Изменение перезапустит активное соединение.",
-                        fontSize = 13.sp, color = TextSecondary)
-                }
-                Switch(checked = settings.verboseLogs,
-                    onCheckedChange = { onUpdateSettings(settings.copy(verboseLogs = it)) })
-            }
-            LogView(onClearLogs)
         }
     }
 }
 
 @Composable
-private fun LogView(onClearLogs: () -> Unit) {
-    val logs by ConnectionController.logs.collectAsState(initial = emptyList())
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically) {
-        Text("Журнал (${logs.size})", color = TextPrimary)
-        TextButton(onClick = onClearLogs) { Text("Очистить") }
+private fun RadioRow(
+    label: String,
+    selected: Boolean,
+    onSelect: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onSelect)
+            .padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        RadioButton(selected = selected, onClick = null)
+        Spacer(Modifier.width(12.dp))
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
     }
-    LazyColumn(Modifier.fillMaxWidth().height(200.dp).background(BgDark).padding(8.dp)) {
-        if (logs.isEmpty()) item { Text("Записей пока нет", color = TextSecondary) }
-        items(logs.asReversed()) { line ->
-            Text(line, fontFamily = FontFamily.Monospace, fontSize = 12.sp,
-                lineHeight = 16.sp, color = TextSecondary)
+}
+
+@Composable
+private fun SwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = checked, onCheckedChange = null)
+    }
+}
+
+@Composable
+private fun AppPickerDialog(
+    apps: List<InstalledAppInfo>?,
+    loading: Boolean,
+    bypassRuApps: Boolean,
+    selectedPackages: Set<String>,
+    onTogglePackage: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = LocalDualHopColors.current
+    var query by remember { mutableStateOf("") }
+    val filtered = remember(apps, query) {
+        val q = query.trim().lowercase()
+        apps.orEmpty().filter {
+            q.isEmpty() || it.label.lowercase().contains(q) || it.packageName.lowercase().contains(q)
         }
     }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        title = { Text("Приложения в обход туннеля", style = MaterialTheme.typography.titleLarge) },
+        text = {
+            Column(modifier = Modifier.fillMaxWidth().imePadding()) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text("Поиск приложения") },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (query.isNotEmpty()) {
+                            IconButton(onClick = { query = "" }) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Очистить поиск")
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(8.dp))
+                when {
+                    loading || apps == null -> {
+                        Box(
+                            modifier = Modifier.fillMaxWidth().height(200.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CircularProgressIndicator()
+                        }
+                    }
+                    filtered.isEmpty() -> {
+                        Text(
+                            "Ничего не найдено",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    else -> {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        LazyColumn(modifier = Modifier.fillMaxWidth().height(312.dp)) {
+                            items(filtered, key = { it.packageName }) { app ->
+                                val autoExcluded = bypassRuApps && app.isRussian
+                                val checked = autoExcluded || app.packageName in selectedPackages
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .toggleable(
+                                            value = checked,
+                                            enabled = !autoExcluded,
+                                            role = Role.Checkbox,
+                                            onValueChange = { onTogglePackage(app.packageName) }
+                                        )
+                                        .padding(vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Checkbox(
+                                        checked = checked,
+                                        enabled = !autoExcluded,
+                                        onCheckedChange = null
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            app.label,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            app.packageName,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    if (app.isRussian) {
+                                        Surface(
+                                            color = colors.successContainer,
+                                            shape = RoundedCornerShape(6.dp),
+                                            modifier = Modifier.padding(start = 6.dp)
+                                        ) {
+                                            Text(
+                                                "РУ",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = colors.onSuccessContainer,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Готово") }
+        }
+    )
 }
 
 @Composable
 private fun AppCard(
-    borderColor: Color = BorderSubtle,
+    borderColor: Color? = null,
     onClick: (() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
     val mod = if (onClick != null) {
-        Modifier.fillMaxWidth().clickable(onClick = onClick)
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick)
     } else {
         Modifier.fillMaxWidth()
     }
     Card(
         modifier = mod,
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = SurfaceDark),
-        border = if (borderColor == BorderSubtle) null else BorderStroke(1.dp, borderColor)
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        border = borderColor?.let { BorderStroke(1.dp, it) }
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.padding(16.dp)) {
             content()
         }
     }
+}
+
+private fun formatDuration(ms: Long): String {
+    val totalSec = (ms / 1000L).coerceAtLeast(0L)
+    val h = totalSec / 3600
+    val m = (totalSec % 3600) / 60
+    val s = totalSec % 60
+    return if (h > 0) String.format(Locale.ROOT, "%d:%02d:%02d", h, m, s)
+    else String.format(Locale.ROOT, "%02d:%02d", m, s)
+}
+
+private fun formatSubscriptionMeta(sub: SavedSubscription): String {
+    val parts = mutableListOf<String>()
+    val used = (sub.uploadBytes ?: 0L) + (sub.downloadBytes ?: 0L)
+    if (sub.totalBytes != null && sub.totalBytes > 0L) {
+        parts.add("${formatBytes(used)} / ${formatBytes(sub.totalBytes)}")
+    } else if (used > 0L) {
+        parts.add("Использовано: ${formatBytes(used)}")
+    }
+    if (sub.expireEpochSec != null && sub.expireEpochSec > 0L) {
+        val date = Instant.ofEpochSecond(sub.expireEpochSec)
+            .atZone(ZoneId.systemDefault())
+            .toLocalDate()
+            .format(DateTimeFormatter.ofPattern("dd.MM.yyyy", Locale.ROOT))
+        parts.add("до $date")
+    }
+    return parts.joinToString(" · ")
+}
+
+private fun formatBytes(bytes: Long): String {
+    val gb = bytes / (1024.0 * 1024.0 * 1024.0)
+    return if (gb >= 1.0) String.format(Locale.ROOT, "%.1f ГБ", gb)
+    else String.format(Locale.ROOT, "%.0f МБ", bytes / (1024.0 * 1024.0))
 }

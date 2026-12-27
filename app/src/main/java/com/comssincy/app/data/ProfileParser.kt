@@ -2,6 +2,8 @@ package com.comssincy.app.data
 
 import com.comssincy.app.model.DeviceHwidInfo
 import com.comssincy.app.model.ProxyProfile
+import com.comssincy.app.model.SavedSubscription
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -63,7 +65,7 @@ object ProfileParser {
         original.isHttps && target.isHttps && original.host == target.host && original.port == target.port
 
     internal fun buildSubscriptionHeaders(hwidInfo: DeviceHwidInfo?): Map<String, String> {
-        val headers = linkedMapOf("User-Agent" to "ComssIncyAndroid/1.0")
+        val headers = linkedMapOf("User-Agent" to RoutingRepository.USER_AGENT)
         if (hwidInfo != null && hwidInfo.hwid.isNotBlank()) {
             headers["x-hwid"] = hwidInfo.hwid
             headers["x-device-os"] = hwidInfo.os
@@ -73,19 +75,104 @@ object ProfileParser {
         return headers
     }
 
+    data class ImportResult(
+        val profiles: List<ProxyProfile>,
+        val subscription: SavedSubscription? = null
+    )
+
+    data class SubscriptionStats(
+        val uploadBytes: Long? = null,
+        val downloadBytes: Long? = null,
+        val totalBytes: Long? = null,
+        val expireEpochSec: Long? = null
+    )
+
+    private data class FetchedSubscription(
+        val body: String,
+        val userInfoHeader: String?,
+        val profileTitleHeader: String?
+    )
+
+    internal fun parseSubscriptionUserInfo(header: String?): SubscriptionStats {
+        if (header.isNullOrBlank()) return SubscriptionStats()
+        val map = header.split(';', ',')
+            .mapNotNull { part ->
+                val idx = part.indexOf('=')
+                if (idx <= 0) null
+                else part.substring(0, idx).trim().lowercase() to part.substring(idx + 1).trim().toLongOrNull()
+            }.toMap()
+        return SubscriptionStats(
+            uploadBytes = map["upload"],
+            downloadBytes = map["download"],
+            totalBytes = map["total"],
+            expireEpochSec = map["expire"]
+        )
+    }
+
+    internal fun parseProfileTitle(header: String?, fallbackUrl: String): String {
+        val raw = header?.trim().orEmpty()
+        if (raw.isNotEmpty()) {
+            if (raw.startsWith("base64:", ignoreCase = true)) {
+                val decoded = decodeBase64Flexible(raw.substringAfter(':').trim())?.trim()
+                if (!decoded.isNullOrEmpty()) return decoded
+            } else {
+                return raw
+            }
+        }
+        return fallbackUrl.toHttpUrlOrNull()?.host ?: fallbackUrl
+    }
+
+    private fun profileStableKey(profile: ProxyProfile): String =
+        profile.rawUri.trim().ifEmpty {
+            "${profile.protocol.lowercase()}|${profile.server.lowercase()}|${profile.port}|${profile.name}"
+        }
+
+    fun mergeProfiles(
+        existing: List<ProxyProfile>,
+        incoming: List<ProxyProfile>,
+        subscriptionUrl: String?
+    ): List<ProxyProfile> {
+        if (subscriptionUrl != null) {
+            val kept = existing.filterNot { it.subscriptionUrl == subscriptionUrl }
+            val oldIdsByKey = LinkedHashMap<String, String>()
+            // Prefer IDs from previous entries of this subscription; fall back to any
+            // matching v1.2.0 profile (subscriptionUrl == null) so Hop 1/2 stay selected.
+            existing.filter { it.subscriptionUrl == null }.forEach { oldIdsByKey.putIfAbsent(profileStableKey(it), it.id) }
+            existing.filter { it.subscriptionUrl == subscriptionUrl }.forEach { oldIdsByKey[profileStableKey(it)] = it.id }
+
+            val seen = HashSet<String>()
+            val mergedIncoming = incoming.mapNotNull { p ->
+                val tagged = p.copy(subscriptionUrl = subscriptionUrl)
+                val key = profileStableKey(tagged)
+                if (!seen.add(key)) return@mapNotNull null
+                val reuseId = oldIdsByKey[key]
+                if (reuseId != null) tagged.copy(id = reuseId) else tagged
+            }
+            val legacyMatchedIds = mergedIncoming.map { it.id }.toSet()
+            return kept.filterNot { it.id in legacyMatchedIds } + mergedIncoming
+        } else {
+            val seen = existing.mapTo(HashSet()) { profileStableKey(it) }
+            val fresh = incoming.filter { seen.add(profileStableKey(it)) }
+            return existing + fresh
+        }
+    }
+
     suspend fun importInput(
         rawInput: String,
         hwidInfo: DeviceHwidInfo? = null
-    ): Result<List<ProxyProfile>> = withContext(Dispatchers.IO) {
+    ): Result<List<ProxyProfile>> = importDetailed(rawInput, hwidInfo).map { it.profiles }
+
+    suspend fun importDetailed(
+        rawInput: String,
+        hwidInfo: DeviceHwidInfo? = null
+    ): Result<ImportResult> = withContext(Dispatchers.IO) {
         runCatching {
             val trimmed = rawInput.trim()
             if (trimmed.isEmpty()) error("Пустой ввод")
 
-            val payload = if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
-                fetchSubscription(trimmed, hwidInfo)
-            } else {
-                trimmed
-            }
+            val isUrl = trimmed.startsWith("http://") || trimmed.startsWith("https://")
+            val fetched = if (isUrl) fetchSubscription(trimmed, hwidInfo) else null
+            val payload = fetched?.body ?: trimmed
 
             val profiles = parseTextOrJson(payload)
             if (profiles.isEmpty()) {
@@ -97,16 +184,39 @@ object ProfileParser {
                 val remarks = profiles.map { it.name.trim() }.filter { it.isNotEmpty() }.distinct()
                 error("Ответ сервера подписки:\n${remarks.joinToString("\n")}")
             }
-            realProfiles
+
+            if (isUrl && fetched != null) {
+                val stats = parseSubscriptionUserInfo(fetched.userInfoHeader)
+                val sub = SavedSubscription(
+                    url = trimmed,
+                    name = parseProfileTitle(fetched.profileTitleHeader, trimmed),
+                    updatedAt = System.currentTimeMillis(),
+                    uploadBytes = stats.uploadBytes,
+                    downloadBytes = stats.downloadBytes,
+                    totalBytes = stats.totalBytes,
+                    expireEpochSec = stats.expireEpochSec
+                )
+                ImportResult(
+                    profiles = realProfiles.map { it.copy(subscriptionUrl = trimmed) },
+                    subscription = sub
+                )
+            } else {
+                ImportResult(profiles = realProfiles, subscription = null)
+            }
         }
     }
 
-    private fun fetchSubscription(url: String, hwidInfo: DeviceHwidInfo?): String {
+    private fun fetchSubscription(url: String, hwidInfo: DeviceHwidInfo?): FetchedSubscription {
         val reqBuilder = Request.Builder().url(url)
         reqBuilder.tag(DeviceHwidInfo::class.java, hwidInfo)
         httpClient.newCall(reqBuilder.build()).execute().use { resp ->
             if (!resp.isSuccessful) error("HTTP ${resp.code} при загрузке подписки")
-            return resp.body?.string()?.trim() ?: error("Пустой ответ подписки")
+            val body = resp.body?.string()?.trim() ?: error("Пустой ответ подписки")
+            return FetchedSubscription(
+                body = body,
+                userInfoHeader = resp.header("subscription-userinfo"),
+                profileTitleHeader = resp.header("profile-title")
+            )
         }
     }
 

@@ -161,15 +161,72 @@ class ProfileParserTest {
         val withHwid = ProfileParser.buildSubscriptionHeaders(
             DeviceHwidInfo(hwid = "abc123def456", os = "Android", osVersion = "17", model = "Pixel 9")
         )
-        assertEquals("ComssIncyAndroid/1.0", withHwid["User-Agent"])
+        assertEquals("DualHop/2.1", withHwid["User-Agent"])
         assertEquals("abc123def456", withHwid["x-hwid"])
         assertEquals("Android", withHwid["x-device-os"])
         assertEquals("17", withHwid["x-ver-os"])
         assertEquals("Pixel 9", withHwid["x-device-model"])
 
         val withoutHwid = ProfileParser.buildSubscriptionHeaders(null)
-        assertEquals("ComssIncyAndroid/1.0", withoutHwid["User-Agent"])
+        assertEquals("DualHop/2.1", withoutHwid["User-Agent"])
         assertFalse(withoutHwid.containsKey("x-hwid"))
+    }
+
+    @Test
+    fun parsesSubscriptionUserInfoAndTitle() {
+        val stats = ProfileParser.parseSubscriptionUserInfo(
+            "upload=1024; download=2048; total=10737418240; expire=1798761600"
+        )
+        assertEquals(1024L, stats.uploadBytes)
+        assertEquals(2048L, stats.downloadBytes)
+        assertEquals(10737418240L, stats.totalBytes)
+        assertEquals(1798761600L, stats.expireEpochSec)
+
+        assertEquals("MySub", ProfileParser.parseProfileTitle("MySub", "https://example.org/sub"))
+        // "Тест" in UTF-8 base64 = 0KLQtdGB0YI=
+        assertEquals("Тест", ProfileParser.parseProfileTitle("base64:0KLQtdGB0YI=", "https://example.org/sub"))
+        assertEquals("example.org", ProfileParser.parseProfileTitle(null, "https://example.org/sub"))
+    }
+
+    @Test
+    fun mergeProfilesPreservesIdsOnRefreshAndDeduplicatesManualImport() {
+        val subUrl = "https://example.org/sub"
+        val manual = com.comssincy.app.model.ProxyProfile(
+            id = "m1", name = "Manual", protocol = "vless", server = "9.9.9.9", port = 443,
+            rawUri = "vless://u@9.9.9.9:443#Manual", singBoxOutboundJson = "{}"
+        )
+        val oldHop1 = com.comssincy.app.model.ProxyProfile(
+            id = "id-hop1", name = "NL", protocol = "vless", server = "1.1.1.2", port = 443,
+            rawUri = "vless://u@1.1.1.2:443#NL", singBoxOutboundJson = "{}", subscriptionUrl = subUrl
+        )
+        val legacyHop2 = com.comssincy.app.model.ProxyProfile(
+            id = "id-hop2", name = "DE", protocol = "vless", server = "1.1.1.3", port = 443,
+            rawUri = "vless://u@1.1.1.3:443#DE", singBoxOutboundJson = "{}", subscriptionUrl = null
+        )
+        val stale = com.comssincy.app.model.ProxyProfile(
+            id = "id-stale", name = "Old", protocol = "vless", server = "1.1.1.4", port = 443,
+            rawUri = "vless://u@1.1.1.4:443#Old", singBoxOutboundJson = "{}", subscriptionUrl = subUrl
+        )
+
+        val incoming = listOf(
+            oldHop1.copy(id = "new-1"),
+            legacyHop2.copy(id = "new-2"),
+            com.comssincy.app.model.ProxyProfile(
+                id = "new-3", name = "FI", protocol = "vless", server = "1.1.1.5", port = 443,
+                rawUri = "vless://u@1.1.1.5:443#FI", singBoxOutboundJson = "{}"
+            )
+        )
+        val refreshed = ProfileParser.mergeProfiles(listOf(manual, oldHop1, legacyHop2, stale), incoming, subUrl)
+        assertEquals(4, refreshed.size)
+        assertTrue(refreshed.any { it.id == "m1" })
+        assertTrue(refreshed.any { it.id == "id-hop1" && it.subscriptionUrl == subUrl })
+        assertTrue(refreshed.any { it.id == "id-hop2" && it.subscriptionUrl == subUrl })
+        assertTrue(refreshed.none { it.id == "id-stale" })
+        assertTrue(refreshed.any { it.name == "FI" && it.subscriptionUrl == subUrl })
+
+        // Manual duplicate paste should not add duplicates
+        val dupManual = ProfileParser.mergeProfiles(refreshed, listOf(manual.copy(id = "dup")), null)
+        assertEquals(4, dupManual.size)
     }
 
     @Test

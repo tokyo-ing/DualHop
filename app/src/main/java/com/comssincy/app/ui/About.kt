@@ -70,14 +70,27 @@ internal fun AboutDialog(onClose: () -> Unit) {
 
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text("О приложении") },
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        title = { Text("О приложении", style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("DualHop ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleLarge)
-                Text("Клиент для Android с двумя прокси, Comss AI и режимами VPN и APatch. Автор — tokyo-ing.")
-                Text("sing-box 1.14.10 · hev-socks5-tunnel 2.21.0", style = MaterialTheme.typography.bodySmall)
-                HorizontalDivider()
-                Text("Обновление устанавливается поверх DualHop. Удалять приложение и вводить ключи заново не нужно.")
+                Text("DualHop ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Клиент для Android с 2-хоповым мостом, обходом приложений и режимами APatch и VPN. Автор — tokyo-ing.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    "sing-box 1.14.10 · hev-socks5-tunnel 2.21.0",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Text(
+                    "Обновление устанавливается поверх DualHop. Удалять приложение и вводить ключи заново не нужно.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 if (message.isNotEmpty()) Text(message, color = MaterialTheme.colorScheme.onSurface)
                 if (busy && progress >= 0) {
                     LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
