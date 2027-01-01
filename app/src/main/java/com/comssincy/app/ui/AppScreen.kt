@@ -39,6 +39,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.automirrored.rounded.List
@@ -829,6 +830,18 @@ private fun HomeTab(
         }
     }
 
+    val homeScroll = rememberScrollState()
+    var awaitingResult by remember { mutableStateOf(false) }
+    LaunchedEffect(diagnostics, checking) {
+        if (checking) awaitingResult = true
+        if (awaitingResult && diagnostics != null && !checking) {
+            awaitingResult = false
+            withFrameNanos { }
+            if (reduceMotion) homeScroll.scrollTo(homeScroll.maxValue)
+            else homeScroll.animateScrollTo(homeScroll.maxValue)
+        }
+    }
+
     val diagCard: @Composable () -> Unit = {
         AppCard {
             Row(
@@ -933,8 +946,8 @@ private fun HomeTab(
     if (wide) {
         Row(
             modifier = modifier
-                .verticalScroll(rememberScrollState())
-                .padding(vertical = 8.dp),
+                .verticalScroll(homeScroll)
+                .padding(top = 8.dp, bottom = 32.dp),
             horizontalArrangement = Arrangement.spacedBy(20.dp),
             verticalAlignment = Alignment.Top
         ) {
@@ -956,13 +969,13 @@ private fun HomeTab(
     } else {
         Column(
             modifier = modifier
-                .verticalScroll(rememberScrollState())
-                .padding(bottom = 20.dp),
+                .verticalScroll(homeScroll)
+                .padding(bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Spacer(Modifier.height(4.dp))
             heroBlock()
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(2.dp))
             routeCard()
             diagCard()
             footerNote()

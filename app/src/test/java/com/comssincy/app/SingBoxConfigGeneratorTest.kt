@@ -113,6 +113,8 @@ class SingBoxConfigGeneratorTest {
         )
         val obj = Json.parseToJsonElement(raw).jsonObject
         assertFalse("VPN_SERVICE must not set default_mark", "default_mark" in obj["route"]!!.jsonObject)
+        assertEquals("ipv4_only", obj["dns"]!!.jsonObject["strategy"]!!.jsonPrimitive.content)
+        assertTrue(obj["dns"]!!.jsonObject["rules"]!!.jsonArray.all { "strategy" !in it.jsonObject })
         val dnsRule = obj["dns"]!!.jsonObject["rules"]!!.jsonArray.first().jsonObject
         assertEquals("dns-direct", dnsRule["server"]!!.jsonPrimitive.content)
         val dnsSuffixes = dnsRule["domain_suffix"]!!.jsonArray.map { it.jsonPrimitive.content }
