@@ -12,6 +12,7 @@ import kotlin.concurrent.thread
 object RootTProxyManager {
     class CleanupFailed(cause: Throwable) : Exception("Не удалось завершить APatch: ${cause.message}", cause)
 
+    private const val CHAIN_V6 = "DUALHOP_V6"
     private const val CHAIN_PRE = "COMSS_INCY_PRE"
     private const val CHAIN_OUT = "COMSS_INCY_OUT"
     private const val CHAIN_FLT = "COMSS_INCY_FLT"
@@ -64,7 +65,9 @@ object RootTProxyManager {
             pid=$(cat '${pidFile.absolutePath}') || exit 1
             case "${'$'}pid" in ''|*[!0-9]*|0|1) exit 1 ;; esac
             test "$(readlink /proc/${'$'}pid/exe)" = '${bin.absolutePath}' || exit 1
-            iptables -t mangle -C OUTPUT -j $CHAIN_OUT
+            iptables -t mangle -C OUTPUT -j $CHAIN_OUT || exit 1
+            ip6tables -w 3 -t filter -C OUTPUT -j $CHAIN_V6 || exit 1
+            ip6tables -w 3 -t filter -C $CHAIN_V6 -d 2000::/3 -j REJECT
         """.trimIndent()
         if (execRoot(check).first != 0) {
             stop(context, onLog).onFailure { throw CleanupFailed(it) }
@@ -143,6 +146,7 @@ object RootTProxyManager {
             val pidFile = File(context.filesDir, "singbox.pid")
             val binary = File(context.applicationInfo.nativeLibraryDir, "libsingbox.so")
             val cleanup = buildString {
+                appendLine(ipv6Cleanup())
                 // Remove filter chain
                 appendLine("iptables -t filter -D OUTPUT -j $CHAIN_FLT 2>/dev/null || true")
                 appendLine("iptables -t filter -F $CHAIN_FLT 2>/dev/null || true")
@@ -172,6 +176,7 @@ object RootTProxyManager {
                 appendLine("  fi")
                 appendLine("fi ;; esac")
                 appendLine("rm -f '${pidFile.absolutePath}'")
+                appendLine("test \$v6cleanup = ok")
             }
             val result = execRoot(cleanup)
             check(result.first == 0) { "Не удалось остановить APatch: ${result.second}" }
@@ -181,11 +186,37 @@ object RootTProxyManager {
         }
     }
 
+    // Do not flush device-owned chains. Finish IPv4 and PID cleanup even if IPv6 fails.
+    internal fun ipv6Cleanup(): String = """
+        v6cleanup=ok
+        if command -v ip6tables >/dev/null 2>&1; then
+            ip6tables -w 3 -t filter -S >/dev/null || v6cleanup=failed
+            if ip6tables -w 3 -t filter -S $CHAIN_V6 >/dev/null 2>&1; then
+                if ip6tables -w 3 -t filter -C OUTPUT -j $CHAIN_V6 2>/dev/null; then
+                    ip6tables -w 3 -t filter -D OUTPUT -j $CHAIN_V6 || v6cleanup=failed
+                fi
+                ip6tables -w 3 -t filter -F $CHAIN_V6 || v6cleanup=failed
+                ip6tables -w 3 -t filter -X $CHAIN_V6 || v6cleanup=failed
+            fi
+        fi
+    """.trimIndent()
+
     internal fun buildIptablesStartScript(
         tproxyPort: Int,
         excludedUids: List<Int>
     ): String = buildString {
         appendLine("set -e")
+
+        // IPv4-only tunnel. Reject global unicast IPv6 for included UIDs so
+        // dual-stack clients can fall back to IPv4. Leave local IPv6 intact.
+        val v6 = "ip6tables -w 3 -t filter"
+        appendLine("$v6 -N $CHAIN_V6")
+        appendLine("$v6 -A $CHAIN_V6 -m mark --mark $BYPASS_MARK/$BYPASS_MARK -j RETURN")
+        for (uid in excludedUids.distinct()) {
+            appendLine("$v6 -A $CHAIN_V6 -m owner --uid-owner $uid -j RETURN")
+        }
+        appendLine("$v6 -A $CHAIN_V6 -d 2000::/3 -j REJECT")
+        appendLine("$v6 -I OUTPUT 1 -j $CHAIN_V6")
 
         // Policy routing using high bit so Android netd bits (0..19) stay untouched
         appendLine("ip rule del fwmark $FWMARK/$FWMARK table $ROUTE_TABLE 2>/dev/null || true")

@@ -29,6 +29,8 @@ import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 object ProfileParser {
+    internal const val MAX_SUBSCRIPTION_BYTES = 8L * 1024 * 1024
+
     private val json = Json {
         ignoreUnknownKeys = true
         isLenient = true
@@ -217,13 +219,21 @@ object ProfileParser {
         reqBuilder.tag(DeviceHwidInfo::class.java, hwidInfo)
         httpClient.newCall(reqBuilder.build()).execute().use { resp ->
             if (!resp.isSuccessful) error("HTTP ${resp.code} при загрузке подписки")
-            val body = resp.body?.string()?.trim() ?: error("Пустой ответ подписки")
+            val body = readSubscription(resp.body ?: error("Пустой ответ подписки"))
             return FetchedSubscription(
                 body = body,
                 userInfoHeader = resp.header("subscription-userinfo"),
                 profileTitleHeader = resp.header("profile-title")
             )
         }
+    }
+
+    internal fun readSubscription(body: okhttp3.ResponseBody): String {
+        // Limit the decoded stream even when Content-Length is unknown.
+        require(!body.source().request(MAX_SUBSCRIPTION_BYTES + 1)) {
+            "Размер подписки превышает 8 МиБ"
+        }
+        return body.string().trim()
     }
 
     private class UnsupportedTransport : IllegalArgumentException("Неподдерживаемый транспорт")

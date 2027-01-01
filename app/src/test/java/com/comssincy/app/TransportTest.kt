@@ -2,6 +2,7 @@ package com.comssincy.app
 
 import com.comssincy.app.data.ProfileParser
 import kotlinx.coroutines.runBlocking
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -44,5 +45,15 @@ class TransportTest {
         val result = ProfileParser.importDetailed(raw).getOrThrow()
         assertEquals(1, result.skippedTransports)
         assertTrue(result.profiles.single().singBoxOutboundJson.contains("grpc"))
+    }
+
+    @Test
+    fun subscriptionLimitChecksDecodedBytes() {
+        "  ok  ".toResponseBody().use { assertEquals("ok", ProfileParser.readSubscription(it)) }
+        val bytes = ByteArray(ProfileParser.MAX_SUBSCRIPTION_BYTES.toInt() + 1)
+        bytes.toResponseBody().use { body ->
+            val failure = runCatching { ProfileParser.readSubscription(body) }.exceptionOrNull()
+            assertTrue(failure is IllegalArgumentException)
+        }
     }
 }
