@@ -1,0 +1,33 @@
+name: Android checks
+on:
+  push:
+    branches: [main, maintenance/oss-readiness]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/wrapper-validation@v4
+      - run: python3 -m unittest discover -s scripts -p 'test_*.py'
+      - run: bash scripts/fetch-deps.sh --aar-only
+      - run: bash gradlew --no-daemon :app:testDebugUnitTest
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: junit-results
+          path: app/build/test-results/testDebugUnitTest/*.xml
+          if-no-files-found: warn

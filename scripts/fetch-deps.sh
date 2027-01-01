@@ -31,7 +31,9 @@ verify_sha256() {
 
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
-python3 "$REPO_ROOT/scripts/build-singbox.py"
+if [[ ${1:-} != --aar-only ]]; then
+    python3 "$REPO_ROOT/scripts/build-singbox.py"
+fi
 
 # 2. hev-socks5-tunnel.aar
 if verify_sha256 "$HEV_DEST" "$HEV_SHA256"; then
@@ -50,4 +52,4 @@ else
     echo "[OK] Verified hev-socks5-tunnel ${HEV_VERSION} -> ${HEV_DEST}"
 fi
 
-echo "All native dependencies are ready."
+echo "Requested native dependencies are ready."
