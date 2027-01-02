@@ -434,6 +434,9 @@ class MainActivity : ComponentActivity() {
                                     subscription = res.subscription,
                                     label = "Импортировано"
                                 )
+                                if (res.skippedTransports > 0) {
+                                    showMessage("Пропущено профилей с неподдерживаемым транспортом: ${res.skippedTransports}")
+                                }
                                 ok = true
                             }.onFailure { err ->
                                 importStatus = "Ошибка: ${err.message}"
@@ -456,7 +459,10 @@ class MainActivity : ComponentActivity() {
                                         subscription = res.subscription,
                                         label = "Подписка обновлена"
                                     )
-                                    showMessage("Подписка обновлена (${res.profiles.size} узл.)")
+                                    val skipped = if (res.skippedTransports > 0) {
+                                        " · пропущено из-за транспорта: ${res.skippedTransports}"
+                                    } else ""
+                                    showMessage("Подписка обновлена (${res.profiles.size} узл.)$skipped")
                                 }.onFailure { err ->
                                     importStatus = "Ошибка обновления: ${err.message}"
                                     ConnectionController.appendLog("[Подписка ERROR] ${err.message}")

@@ -29,6 +29,8 @@ import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 object ProfileParser {
+    internal const val MAX_SUBSCRIPTION_BYTES = 8L * 1024 * 1024
+
     private val json = Json {
         ignoreUnknownKeys = true
         isLenient = true
@@ -77,7 +79,8 @@ object ProfileParser {
 
     data class ImportResult(
         val profiles: List<ProxyProfile>,
-        val subscription: SavedSubscription? = null
+        val subscription: SavedSubscription? = null,
+        val skippedTransports: Int = 0
     )
 
     data class SubscriptionStats(
@@ -174,7 +177,11 @@ object ProfileParser {
             val fetched = if (isUrl) fetchSubscription(trimmed, hwidInfo) else null
             val payload = fetched?.body ?: trimmed
 
-            val profiles = parseTextOrJson(payload)
+            val rejected = RejectedTransports()
+            val profiles = parsePayload(payload, rejected)
+            if (profiles.none { !isPlaceholderProfile(it) } && rejected.count > 0) {
+                error("Неподдерживаемый транспорт. Выберите TCP, WS, gRPC или HTTPUpgrade.")
+            }
             if (profiles.isEmpty()) {
                 error("Не найдено поддерживаемых профилей (vless, vmess, trojan, ss, hy2, JSON)")
             }
@@ -198,10 +205,11 @@ object ProfileParser {
                 )
                 ImportResult(
                     profiles = realProfiles.map { it.copy(subscriptionUrl = trimmed) },
-                    subscription = sub
+                    subscription = sub,
+                    skippedTransports = rejected.count
                 )
             } else {
-                ImportResult(profiles = realProfiles, subscription = null)
+                ImportResult(profiles = realProfiles, skippedTransports = rejected.count)
             }
         }
     }
@@ -211,7 +219,7 @@ object ProfileParser {
         reqBuilder.tag(DeviceHwidInfo::class.java, hwidInfo)
         httpClient.newCall(reqBuilder.build()).execute().use { resp ->
             if (!resp.isSuccessful) error("HTTP ${resp.code} при загрузке подписки")
-            val body = resp.body?.string()?.trim() ?: error("Пустой ответ подписки")
+            val body = readSubscription(resp.body ?: error("Пустой ответ подписки"))
             return FetchedSubscription(
                 body = body,
                 userInfoHeader = resp.header("subscription-userinfo"),
@@ -220,12 +228,42 @@ object ProfileParser {
         }
     }
 
-    fun parseTextOrJson(input: String): List<ProxyProfile> {
+    internal fun readSubscription(body: okhttp3.ResponseBody): String {
+        // Limit the decoded stream even when Content-Length is unknown.
+        require(!body.source().request(MAX_SUBSCRIPTION_BYTES + 1)) {
+            "Размер подписки превышает 8 МиБ"
+        }
+        return body.string().trim()
+    }
+
+    private class UnsupportedTransport : IllegalArgumentException("Неподдерживаемый транспорт")
+
+    private fun requireConvertible(network: String) {
+        if (network !in setOf("", "tcp", "raw", "ws", "grpc", "httpupgrade")) {
+            throw UnsupportedTransport()
+        }
+    }
+
+    // One counter per import. Never put untrusted URI fragments into diagnostics.
+    private class RejectedTransports {
+        var count = 0
+        fun parse(block: () -> ProxyProfile?): ProxyProfile? = try {
+            block()
+        } catch (_: UnsupportedTransport) {
+            count++
+            null
+        }
+    }
+
+    fun parseTextOrJson(input: String): List<ProxyProfile> =
+        parsePayload(input, RejectedTransports())
+
+    private fun parsePayload(input: String, rejected: RejectedTransports): List<ProxyProfile> {
         val trimmed = input.trim()
         if (trimmed.isEmpty()) return emptyList()
 
         if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
-            return parseJsonPayload(trimmed)
+            return parseJsonPayload(trimmed, rejected)
         }
 
         val lines = extractLines(trimmed)
@@ -233,14 +271,16 @@ object ProfileParser {
         for (line in lines) {
             val clean = line.trim()
             if (clean.isEmpty()) continue
-            val parsed = when {
-                clean.startsWith("vless://", ignoreCase = true) -> parseVless(clean)
-                clean.startsWith("vmess://", ignoreCase = true) -> parseVmess(clean)
-                clean.startsWith("trojan://", ignoreCase = true) -> parseTrojan(clean)
-                clean.startsWith("ss://", ignoreCase = true) -> parseShadowsocks(clean)
-                clean.startsWith("hy2://", ignoreCase = true) ||
-                    clean.startsWith("hysteria2://", ignoreCase = true) -> parseHysteria2(clean)
-                else -> null
+            val parsed = rejected.parse {
+                when {
+                    clean.startsWith("vless://", ignoreCase = true) -> parseVless(clean)
+                    clean.startsWith("vmess://", ignoreCase = true) -> parseVmess(clean)
+                    clean.startsWith("trojan://", ignoreCase = true) -> parseTrojan(clean)
+                    clean.startsWith("ss://", ignoreCase = true) -> parseShadowsocks(clean)
+                    clean.startsWith("hy2://", ignoreCase = true) ||
+                        clean.startsWith("hysteria2://", ignoreCase = true) -> parseHysteria2(clean)
+                    else -> null
+                }
             }
             if (parsed != null) result.add(parsed)
         }
@@ -257,7 +297,7 @@ object ProfileParser {
         return decoded.lines().map { it.trim() }.filter { it.isNotEmpty() }
     }
 
-    private fun parseJsonPayload(rawJson: String): List<ProxyProfile> {
+    private fun parseJsonPayload(rawJson: String, rejected: RejectedTransports): List<ProxyProfile> {
         val element = json.parseToJsonElement(rawJson)
         val objects = when (element) {
             is JsonObject -> listOf(element)
@@ -273,7 +313,7 @@ object ProfileParser {
                 val parsedForObj = mutableListOf<Pair<JsonObject, ProxyProfile>>()
                 for (ob in outbounds) {
                     val obObj = ob as? JsonObject ?: continue
-                    val converted = convertOutboundObject(obObj, parentRemarks) ?: continue
+                    val converted = rejected.parse { convertOutboundObject(obObj, parentRemarks) } ?: continue
                     parsedForObj.add(obObj to converted)
                 }
                 if (parsedForObj.size > 1 && parentRemarks != null) {
@@ -293,7 +333,7 @@ object ProfileParser {
                     parsedForObj.forEach { profiles.add(it.second) }
                 }
             } else {
-                convertOutboundObject(obj, parentRemarks)?.let { profiles.add(it) }
+                rejected.parse { convertOutboundObject(obj, parentRemarks) }?.let { profiles.add(it) }
             }
         }
         return profiles
@@ -436,6 +476,7 @@ object ProfileParser {
         if (stream == null) return
         val security = stream["security"]?.jsonPrimitive?.contentOrNull?.lowercase().orEmpty()
         val network = stream["network"]?.jsonPrimitive?.contentOrNull?.lowercase() ?: "tcp"
+        requireConvertible(network)
 
         if (security == "reality") {
             val rs = stream["realitySettings"] as? JsonObject
@@ -535,6 +576,7 @@ object ProfileParser {
         val flow = params["flow"].orEmpty()
         val security = params["security"]?.lowercase() ?: "none"
         val type = params["type"]?.lowercase() ?: "tcp"
+        requireConvertible(type)
         val sni = params["sni"] ?: params["peer"] ?: ""
         val fp = params["fp"] ?: "chrome"
         val pbk = params["pbk"].orEmpty()
@@ -596,6 +638,7 @@ object ProfileParser {
         val aid = obj["aid"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 0
         val scy = obj["scy"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotEmpty() } ?: "auto"
         val net = obj["net"]?.jsonPrimitive?.contentOrNull?.lowercase() ?: "tcp"
+        requireConvertible(net)
         val tls = obj["tls"]?.jsonPrimitive?.contentOrNull?.lowercase().orEmpty()
         val sni = obj["sni"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotEmpty() }
             ?: obj["host"]?.jsonPrimitive?.contentOrNull.orEmpty()
@@ -666,6 +709,7 @@ object ProfileParser {
         val sni = params["sni"] ?: params["peer"] ?: server
         val fp = params["fp"].orEmpty()
         val type = params["type"]?.lowercase() ?: "tcp"
+        requireConvertible(type)
         val allowInsecure = params["allowInsecure"] == "1" || params["insecure"] == "1"
 
         val outbound = buildJsonObject {

@@ -89,7 +89,6 @@ object SingBoxConfigGenerator {
                                 RoutingRepository.RU_DIRECT_SUFFIXES.forEach { add(JsonPrimitive(it)) }
                             })
                             put("server", "dns-direct")
-                            put("strategy", "ipv4_only")
                         })
                     }
                     if (useBridge && !bridgeAllTraffic && hasBridgeDomains) {
@@ -105,7 +104,6 @@ object SingBoxConfigGenerator {
                                 })
                             }
                             put("server", "dns-ai")
-                            put("strategy", "ipv4_only")
                         })
                     }
                 })

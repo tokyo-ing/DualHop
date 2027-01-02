@@ -113,6 +113,8 @@ class SingBoxConfigGeneratorTest {
         )
         val obj = Json.parseToJsonElement(raw).jsonObject
         assertFalse("VPN_SERVICE must not set default_mark", "default_mark" in obj["route"]!!.jsonObject)
+        assertEquals("ipv4_only", obj["dns"]!!.jsonObject["strategy"]!!.jsonPrimitive.content)
+        assertTrue(obj["dns"]!!.jsonObject["rules"]!!.jsonArray.all { "strategy" !in it.jsonObject })
         val dnsRule = obj["dns"]!!.jsonObject["rules"]!!.jsonArray.first().jsonObject
         assertEquals("dns-direct", dnsRule["server"]!!.jsonPrimitive.content)
         val dnsSuffixes = dnsRule["domain_suffix"]!!.jsonArray.map { it.jsonPrimitive.content }
@@ -158,5 +160,18 @@ class SingBoxConfigGeneratorTest {
         assertTrue(script.contains("COMSS_INCY_OUT -m owner --uid-owner 10498 -j RETURN"))
         assertFalse(script.contains("ip route flush"))
         assertFalse(script.contains("ip rule del pref"))
+    }
+
+    @Test
+    fun ipv6GuardPreservesExclusionsAndHasScopedCleanup() {
+        val rules = RootTProxyManager.buildIptablesStartScript(12345, listOf(10418, 10418))
+        val reject = rules.indexOf("DUALHOP_V6 -d 2000::/3 -j REJECT")
+        assertTrue(rules.indexOf("DUALHOP_V6 -m mark --mark") in 0 until reject)
+        assertTrue(rules.indexOf("DUALHOP_V6 -m owner --uid-owner 10418 -j RETURN") in 0 until reject)
+        assertTrue(rules.indexOf("-I OUTPUT 1 -j DUALHOP_V6") > reject)
+        val cleanup = RootTProxyManager.ipv6Cleanup()
+        assertTrue(cleanup.indexOf("-D OUTPUT -j DUALHOP_V6") in 0 until cleanup.indexOf("-F DUALHOP_V6"))
+        assertTrue(cleanup.contains("-X DUALHOP_V6"))
+        assertFalse(cleanup.contains("-F OUTPUT"))
     }
 }
